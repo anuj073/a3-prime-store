@@ -7,6 +7,29 @@ import { api } from "@/lib/api";
 import { toast } from "sonner";
 import { ProductImage } from "@/components/store/product-image";
 
+async function prepareImage(file: File): Promise<File> {
+  if (file.size <= 3 * 1024 * 1024) return file;
+  const bitmap = await createImageBitmap(file);
+  try {
+    const canvas = document.createElement("canvas");
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Unable to prepare image");
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    for (const quality of [0.9, 0.75, 0.55]) {
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", quality));
+      if (blob && blob.size <= 3 * 1024 * 1024) {
+        return new File([blob], file.name.replace(/\.[^.]+$/, "") + ".webp", { type: blob.type });
+      }
+    }
+    throw new Error("Image is too large after compression. Choose a smaller image.");
+  } finally {
+    bitmap.close();
+  }
+}
+
 type ImageUploaderProps = {
   value: string[];
   onChange: (urls: string[]) => void;
@@ -27,6 +50,7 @@ export function ImageUploader({
   const remaining = max - value.length;
 
   const handleFiles = async (files: FileList | File[]) => {
+    if (uploading) return;
     const arr = Array.from(files).filter((f) => f.type.startsWith("image/"));
     if (arr.length === 0) return;
 
@@ -38,25 +62,23 @@ export function ImageUploader({
 
     setUploading(true);
     const newUrls: string[] = [];
-    let failed = 0;
-    await Promise.all(
-      toUpload.map(async (file) => {
+    const errors: string[] = [];
+    for (const file of toUpload) {
         try {
-          const { url } = await api.uploadImage(file, token);
+          const { url } = await api.uploadImage(await prepareImage(file), token);
           newUrls.push(url);
-        } catch {
-          failed++;
+        } catch (error) {
+          errors.push(error instanceof Error ? error.message : "Unknown upload error");
         }
-      })
-    );
+    }
     setUploading(false);
 
     if (newUrls.length > 0) {
       onChange([...value, ...newUrls]);
       toast.success(`${newUrls.length} image(s) added`);
     }
-    if (failed > 0) {
-      toast.error(`${failed} image(s) failed to upload`);
+    if (errors.length > 0) {
+      toast.error(`${errors.length} image(s) failed: ${errors[0]}`);
     }
   };
 
@@ -113,6 +135,7 @@ export function ImageUploader({
               )}
               <button
                 type="button"
+                disabled={uploading}
                 onClick={() => removeAt(idx)}
                 className="absolute right-1 top-1 flex size-6 items-center justify-center rounded-full bg-black/60 text-white opacity-0 transition-opacity hover:bg-destructive group-hover:opacity-100"
                 aria-label={`Remove image ${idx + 1}`}
@@ -170,7 +193,7 @@ export function ImageUploader({
                   Click or drop images here
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  {value.length}/{max} added · PNG, JPG, WebP up to 8MB each
+                  {value.length}/{max} added · PNG, JPG, WebP · large images automatically compressed
                 </p>
               </div>
             </>
@@ -180,6 +203,7 @@ export function ImageUploader({
             type="file"
             accept="image/*"
             multiple
+            disabled={uploading}
             className="hidden"
             onChange={onInputChange}
           />
