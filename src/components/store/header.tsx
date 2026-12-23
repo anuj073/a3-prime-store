@@ -1,7 +1,9 @@
 "use client";
 
+import { PushButton } from "@/components/push-button";
 import { useEffect, useState } from "react";
 import { Search, ShoppingCart, Shield, Moon, Sun, Menu, X } from "lucide-react";
+import { back, navigate, useRoute } from "@/lib/navigation";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,7 +26,8 @@ export function StoreHeader({
 }: StoreHeaderProps) {
   const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
-  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const { path } = useRoute();
+  const mobileSearchOpen = path === "search";
 
   const cart = useStore((s) => s.cart);
   const setCartOpen = useStore((s) => s.setCartOpen);
@@ -78,7 +81,8 @@ export function StoreHeader({
         </div>
 
         {/* Right: Actions */}
-        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+        <div className="flex shrink-0 items-center gap-0 sm:gap-2">
+          <PushButton topic="products" />
           <Button
             variant="ghost"
             size="icon"
@@ -97,7 +101,7 @@ export function StoreHeader({
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => setMobileSearchOpen((v) => !v)}
+            onClick={() => { if (mobileSearchOpen) back(); else navigate("search"); }}
             className="size-10 md:hidden"
             aria-label="Toggle search"
           >

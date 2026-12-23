@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   CheckCircle2,
   ShoppingBag,
@@ -58,25 +58,23 @@ export function CheckoutModal({
 }: CheckoutModalProps) {
   const cart = useStore((s) => s.cart);
   const clearCart = useStore((s) => s.clearCart);
-  const setCartOpen = useStore((s) => s.setCartOpen);
-
-  const [form, setForm] = useState<FormState>({
-    customerName: "",
-    customerPhone: "",
-    customerAddress: "",
-    customerNote: "",
+  const detailsKey = "a3-delivery-details";
+  const [saved] = useState<FormState | null>(() => {
+    try {
+      const value = JSON.parse(localStorage.getItem(detailsKey) || "null");
+      if (value && [value.customerName, value.customerPhone, value.customerAddress].every(v => typeof v === "string")) {
+        return { ...value, customerNote: "" };
+      }
+    } catch { /* Storage may be disabled. */ }
+    return null;
+  });
+  const [remember, setRemember] = useState(!!saved);
+  const [form, setForm] = useState<FormState>(saved ?? {
+    customerName: "", customerPhone: "", customerAddress: "", customerNote: "",
   });
   const [errors, setErrors] = useState<FormErrors>({});
   const [submitting, setSubmitting] = useState(false);
   const [placedOrder, setPlacedOrder] = useState<Order | null>(null);
-
-  // Reset form when modal opens
-  useEffect(() => {
-    if (open) {
-      setPlacedOrder(null);
-      setErrors({});
-    }
-  }, [open]);
 
   const subtotal = cart.reduce(
     (sum, item) => sum + item.price * item.quantity,
@@ -136,6 +134,11 @@ export function CheckoutModal({
         deliveryCharge,
         total,
       });
+      if (remember) {
+        const { customerName, customerPhone, customerAddress } = form;
+        try { localStorage.setItem(detailsKey, JSON.stringify({ customerName, customerPhone, customerAddress })); }
+        catch { toast.info("This browser could not save your delivery details."); }
+      }
       clearCart();
       setPlacedOrder(order);
       toast.success("Order placed successfully!", {
@@ -151,7 +154,6 @@ export function CheckoutModal({
   };
 
   const handleContinue = () => {
-    onOpenChange(false);
     setPlacedOrder(null);
     setForm({
       customerName: "",
@@ -166,7 +168,9 @@ export function CheckoutModal({
     <Dialog
       open={open}
       onOpenChange={(o) => {
-        if (!submitting) onOpenChange(o);
+        if (submitting) return;
+        if (placedOrder) handleContinue();
+        else onOpenChange(o);
       }}
     >
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl scrollbar-thin">
@@ -310,6 +314,15 @@ export function CheckoutModal({
                 </div>
 
                 <div className="flex flex-col gap-1.5">
+                  <label className="mb-2 flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={remember} onChange={(e) => {
+                      setRemember(e.target.checked);
+                      if (!e.target.checked) {
+                        try { localStorage.removeItem(detailsKey); } catch { toast.error("Cannot clear saved details"); }
+                      }
+                    }} />
+                    Remember my delivery details on this device
+                  </label>
                   <Label htmlFor="ck-note" className="gap-1.5">
                     <StickyNote className="size-3.5" /> Note (optional)
                   </Label>
@@ -423,7 +436,7 @@ export function CheckoutModal({
                   variant="ghost"
                   onClick={() => {
                     onOpenChange(false);
-                    setCartOpen(true);
+
                   }}
                   className="mt-1 h-10 w-full text-sm"
                 >

@@ -44,9 +44,9 @@ export function LoginDialog({ open, onOpenChange }: LoginDialogProps) {
     }
     setLoading(true);
     try {
-      const { token } = await api.login(password.trim());
-      setAdmin(token);
-      setView("admin");
+      await api.login(password.trim());
+      setAdmin(true);
+
       setPassword("");
       setShow(false);
       onOpenChange(false);
@@ -65,7 +65,6 @@ export function LoginDialog({ open, onOpenChange }: LoginDialogProps) {
   const handleBackToStore = () => {
     setPassword("");
     setShow(false);
-    onOpenChange(false);
     setView("store");
   };
 
@@ -138,9 +137,7 @@ export function LoginDialog({ open, onOpenChange }: LoginDialogProps) {
             )}
           </Button>
 
-          <p className="text-center text-xs text-muted-foreground">
-            Default password: <span className="font-semibold">admin123</span>
-          </p>
+
 
           <button
             type="button"

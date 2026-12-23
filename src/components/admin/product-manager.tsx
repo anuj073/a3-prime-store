@@ -1,5 +1,7 @@
 "use client";
 
+import { useAdminDialog } from "@/lib/navigation";
+
 import { useEffect, useState, useCallback } from "react";
 import {
   Plus,
@@ -82,23 +84,19 @@ function StockBadge({ stock }: { stock: number }) {
   );
 }
 
-type ProductManagerProps = {
-  token: string;
-};
-
-export function ProductManager({ token }: ProductManagerProps) {
+export function ProductManager() {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("__all__");
-  const [formOpen, setFormOpen] = useState(false);
-  const [editing, setEditing] = useState<Product | null>(null);
-  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [editId, setFormOpen] = useAdminDialog("edit");
+  const editing = products.find((item) => item.id === editId) ?? null;
+  const formOpen = editId === "new" || !!editing;
+  const [deleteId, setDeleteId] = useAdminDialog("delete");
   const [deleting, setDeleting] = useState(false);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const [ps, cats] = await Promise.all([
         api.getProducts({ admin: true }),
@@ -115,24 +113,23 @@ export function ProductManager({ token }: ProductManagerProps) {
   }, []);
 
   useEffect(() => {
-    load();
+    const frame = requestAnimationFrame(() => void load());
+    return () => cancelAnimationFrame(frame);
   }, [load]);
 
   const handleAdd = () => {
-    setEditing(null);
-    setFormOpen(true);
+    setFormOpen("new");
   };
 
   const handleEdit = (p: Product) => {
-    setEditing(p);
-    setFormOpen(true);
+    setFormOpen(p.id);
   };
 
   const handleDelete = async () => {
     if (!deleteId) return;
     setDeleting(true);
     try {
-      await api.deleteProduct(deleteId, token);
+      await api.deleteProduct(deleteId);
       toast.success("Product deleted");
       setDeleteId(null);
       await load();
@@ -183,7 +180,7 @@ export function ProductManager({ token }: ProductManagerProps) {
       {/* Toolbar */}
       <Card className="gap-0 p-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="relative flex-1">
+          <div className="relative min-w-0 flex-1">
             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={search}
@@ -314,6 +311,10 @@ export function ProductManager({ token }: ProductManagerProps) {
                           <span className="line-clamp-1 font-medium text-foreground">
                             {p.name}
                           </span>
+                          <button className="w-fit text-xs font-semibold text-primary hover:underline"
+                            onClick={() => handleEdit(p)} aria-label={`Edit position for ${p.name}`}>
+                            #{p.position} · Min {p.minimumQuantity}
+                          </button>
                           {p.brand && (
                             <span className="text-[11px] text-muted-foreground">
                               {p.brand}
@@ -417,7 +418,6 @@ export function ProductManager({ token }: ProductManagerProps) {
         onOpenChange={setFormOpen}
         product={editing}
         categories={categories}
-        token={token}
         onSaved={load}
       />
 

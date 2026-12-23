@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { navigate, useRoute, useAdminDialog } from "@/lib/navigation";
+
+
 import { ShieldCheck, Lock, ArrowLeft } from "lucide-react";
 import { AdminShell } from "./admin-shell";
 import { LoginDialog } from "./login-dialog";
@@ -15,14 +17,15 @@ import { useStore } from "@/lib/store";
 
 export function AdminPanel() {
   const isAdmin = useStore((s) => s.isAdmin);
-  const adminToken = useStore((s) => s.adminToken);
   const setView = useStore((s) => s.setView);
 
-  const [active, setActive] = useState<string>("dashboard");
-  const [loginOpen, setLoginOpen] = useState(false);
+  const { parts } = useRoute();
+  const active = parts[1] || "dashboard";
+  const setActive = (tab: string) => navigate("admin/" + tab, parts[2] === "menu");
+  const [loginOpen, setLoginOpen] = useAdminDialog("login");
 
   // Not authenticated: show a centered access-required card
-  if (!isAdmin || !adminToken) {
+  if (!isAdmin) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-muted/30 p-4">
         <div className="w-full max-w-md">
@@ -62,13 +65,10 @@ export function AdminPanel() {
               </button>
             </div>
           </div>
-          <p className="mt-4 text-center text-xs text-muted-foreground">
-            Default password: <span className="font-semibold">admin123</span>{" "}
-            (change it in Settings after signing in)
-          </p>
+
         </div>
 
-        <LoginDialog open={loginOpen} onOpenChange={setLoginOpen} />
+        <LoginDialog open={!!loginOpen} onOpenChange={setLoginOpen} />
       </div>
     );
   }
@@ -77,17 +77,17 @@ export function AdminPanel() {
   const renderSection = () => {
     switch (active) {
       case "dashboard":
-        return <Dashboard token={adminToken} onNavigate={setActive} />;
+        return <Dashboard onNavigate={setActive} />;
       case "products":
-        return <ProductManager token={adminToken} />;
+        return <ProductManager />;
       case "categories":
-        return <CategoryManager token={adminToken} />;
+        return <CategoryManager />;
       case "orders":
-        return <OrdersManager token={adminToken} />;
+        return <OrdersManager />;
       case "settings":
-        return <SettingsForm token={adminToken} />;
+        return <SettingsForm />;
       default:
-        return <Dashboard token={adminToken} onNavigate={setActive} />;
+        return <Dashboard onNavigate={setActive} />;
     }
   };
 

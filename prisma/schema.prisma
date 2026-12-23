@@ -11,25 +11,28 @@ datasource db {
 }
 
 model Product {
-  id            String   @id @default(cuid())
-  name          String
-  description   String   @default("")
-  price         Float
-  originalPrice Float?
-  category      String?
-  imageUrl      String?
-  images        String   @default("[]") // JSON array of image URLs
-  stock         Int      @default(0)
-  unit          String?  // kg, pcs, liter, packet, etc.
-  brand         String?
-  featured      Boolean  @default(false)
-  active        Boolean  @default(true)
-  showPrice     Boolean  @default(true)
-  rating        Float    @default(0)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id              String   @id @default(cuid())
+  name            String
+  description     String   @default("")
+  price           Float
+  originalPrice   Float?
+  category        String?
+  imageUrl        String?
+  images          String   @default("[]") // JSON array of image URLs
+  stock           Int      @default(0)
+  minimumQuantity Int      @default(1)
+  position        Int      @default(1)
+  unit            String? // kg, pcs, liter, packet, etc.
+  brand           String?
+  featured        Boolean  @default(false)
+  active          Boolean  @default(true)
+  showPrice       Boolean  @default(true)
+  rating          Float    @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   @@index([category])
+  @@index([position])
   @@index([featured])
   @@index([active])
 }
@@ -39,7 +42,7 @@ model Category {
   name        String   @unique
   description String?
   imageUrl    String?
-  icon        String?  // lucide icon name
+  icon        String? // lucide icon name
   active      Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -68,20 +71,45 @@ model StoreSettings {
 }
 
 model Order {
-  id             String   @id @default(cuid())
-  orderNumber    String   @unique
-  customerName   String
-  customerPhone  String
+  id              String   @id @default(cuid())
+  orderNumber     String   @unique
+  customerName    String
+  customerPhone   String
   customerAddress String
-  customerNote   String?
-  items          String   // JSON of cart items
-  subtotal       Float
-  deliveryCharge Float   @default(0)
-  total          Float
-  status         String   @default("pending") // pending, confirmed, delivered, cancelled
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  customerNote    String?
+  items           String // JSON of cart items
+  subtotal        Float
+  deliveryCharge  Float    @default(0)
+  total           Float
+  status          String   @default("pending") // pending, confirmed, delivered, cancelled
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   @@index([status])
   @@index([createdAt])
+}
+
+model AdminSession {
+  id        String       @id
+  expiresAt DateTime
+  devices   PushDevice[]
+
+  @@index([expiresAt])
+}
+
+model PushKey {
+  id         String @id
+  publicKey  String
+  privateKey String
+}
+
+model PushDevice {
+  endpoint String        @id
+  auth     String
+  p256dh   String
+  products Boolean       @default(false)
+  adminId  String?
+  session  AdminSession? @relation(fields: [adminId], references: [id], onDelete: SetNull)
+
+  @@index([adminId])
 }

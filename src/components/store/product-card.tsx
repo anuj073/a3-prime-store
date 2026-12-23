@@ -61,7 +61,7 @@ function StarRating({ rating }: { rating: number }) {
 
 export function ProductCard({ product, onClick, contactPhone }: ProductCardProps) {
   const addToCart = useStore((s) => s.addToCart);
-  const outOfStock = product.stock <= 0;
+  const outOfStock = product.stock < product.minimumQuantity;
   const hidePrice = product.showPrice === false;
   const discount = hidePrice
     ? null
@@ -79,6 +79,7 @@ export function ProductCard({ product, onClick, contactPhone }: ProductCardProps
       imageUrl: image || undefined,
       unit: product.unit || undefined,
       maxStock: product.stock,
+      minimumQuantity: product.minimumQuantity,
     });
     toast.success("Added to cart", {
       description: product.name,
@@ -101,7 +102,7 @@ export function ProductCard({ product, onClick, contactPhone }: ProductCardProps
           <ProductImage
             src={image}
             alt={product.name}
-            className="size-full transition-transform duration-300 group-hover:scale-105"
+            className="size-full"
             iconClassName="size-10 opacity-40"
           />
 
@@ -187,6 +188,9 @@ export function ProductCard({ product, onClick, contactPhone }: ProductCardProps
             </div>
           )}
 
+          {product.minimumQuantity > 1 && (
+            <p className="text-xs font-medium text-muted-foreground">Minimum order: {product.minimumQuantity} {product.unit}</p>
+          )}
           {/* Stock hint */}
           {!outOfStock && product.stock <= 5 && (
             <p className="text-[11px] font-medium text-amber-600">

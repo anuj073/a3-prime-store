@@ -2,6 +2,8 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import type { Product } from "./types";
+import { navigate, back } from "./navigation";
 
 export type CartItem = {
   productId: string;
@@ -10,91 +12,89 @@ export type CartItem = {
   imageUrl?: string;
   unit?: string;
   quantity: number;
+  minimumQuantity: number;
   maxStock: number;
 };
 
 type AppState = {
-  // Admin auth
   isAdmin: boolean;
-  adminToken: string | null;
-  setAdmin: (token: string) => void;
+  setAdmin: (admin: boolean) => void;
   logoutAdmin: () => void;
-
-  // Cart
   cart: CartItem[];
-  cartOpen: boolean;
   setCartOpen: (open: boolean) => void;
   addToCart: (item: Omit<CartItem, "quantity">, qty?: number) => void;
   removeFromCart: (productId: string) => void;
   updateQuantity: (productId: string, qty: number) => void;
+  refreshCart: (products: Product[]) => void;
   clearCart: () => void;
-
-  // View mode (store / admin)
-  view: "store" | "admin";
   setView: (view: "store" | "admin") => void;
 };
+
+function clamp(item: Pick<CartItem, "maxStock" | "minimumQuantity">, qty: number) {
+  return Math.max(item.minimumQuantity, Math.min(qty, item.maxStock));
+}
 
 export const useStore = create<AppState>()(
   persist(
     (set, get) => ({
       isAdmin: false,
-      adminToken: null,
-      setAdmin: (token) => set({ isAdmin: true, adminToken: token }),
-      logoutAdmin: () =>
-        set({ isAdmin: false, adminToken: null, view: "store" }),
-
+      setAdmin: (isAdmin) => set({ isAdmin }),
+      logoutAdmin: () => set({ isAdmin: false }),
       cart: [],
-      cartOpen: false,
-      setCartOpen: (open) => set({ cartOpen: open }),
-      addToCart: (item, qty = 1) => {
-        const existing = get().cart.find((c) => c.productId === item.productId);
-        if (existing) {
-          const newQty = Math.min(existing.quantity + qty, item.maxStock || 99);
-          set({
-            cart: get().cart.map((c) =>
-              c.productId === item.productId ? { ...c, quantity: newQty } : c
-            ),
-          });
-        } else {
-          set({
-            cart: [...get().cart, { ...item, quantity: Math.min(qty, item.maxStock || 99) }],
-          });
-        }
+      setCartOpen: (open) => {
+        if (open) navigate("cart");
+        else back();
       },
-      removeFromCart: (productId) =>
-        set({ cart: get().cart.filter((c) => c.productId !== productId) }),
-      updateQuantity: (productId, qty) =>
+      addToCart: (item, qty = 1) => {
+        if (item.maxStock < item.minimumQuantity || !Number.isInteger(qty) || qty < 1) return;
+        const cart = get().cart;
+        const existing = cart.find((c) => c.productId === item.productId);
+        const next = { ...item, quantity: clamp(item, (existing?.quantity ?? 0) + qty) };
+        set({ cart: existing ? cart.map((c) => (c === existing ? next : c)) : [...cart, next] });
+      },
+      removeFromCart: (productId) => set({ cart: get().cart.filter((c) => c.productId !== productId) }),
+      updateQuantity: (productId, qty) => {
+        if (!Number.isInteger(qty)) return;
         set({
           cart: get().cart.map((c) =>
-            c.productId === productId
-              ? { ...c, quantity: Math.max(1, Math.min(qty, c.maxStock || 99)) }
-              : c
+            c.productId === productId ? { ...c, quantity: clamp(c, qty) } : c,
           ),
-        }),
+        });
+      },
+      refreshCart: (products) => {
+        const byId = new Map(products.map((p) => [p.id, p]));
+        set({
+          cart: get().cart.map((item) => {
+            const p = byId.get(item.productId);
+            if (!p?.showPrice || p.stock < p.minimumQuantity) return { ...item, maxStock: 0 };
+            const updated = {
+              ...item,
+              name: p.name,
+              price: p.price,
+              maxStock: p.stock,
+              minimumQuantity: p.minimumQuantity,
+              unit: p.unit ?? undefined,
+              imageUrl: p.images[0] || p.imageUrl || undefined,
+            };
+            return { ...updated, quantity: clamp(updated, item.quantity) };
+          }),
+        });
+      },
       clearCart: () => set({ cart: [] }),
-
-      view: "store",
-      setView: (view) => set({ view }),
+      setView: (view) => navigate(view === "store" ? "" : "admin/dashboard"),
     }),
     {
       name: "a3-prime-store",
-      // Only persist the shopping cart. Admin auth (isAdmin, adminToken) and
-      // view mode are intentionally NOT persisted so that every page load
-      // starts at the storefront, logged out — shared links never auto-open
-      // admin, and the admin password must be entered each session.
       partialize: (state) => ({ cart: state.cart }),
       merge: (persisted, current) => {
-        // Only restore `cart` from persisted state. Explicitly ignore any
-        // stale `isAdmin`, `adminToken`, or `view` values that may exist in
-        // localStorage from previous versions of this app (or from a prior
-        // login on a shared device). This guarantees a fresh, logged-out
-        // storefront on every load.
-        const persistedState = (persisted as Partial<AppState>) || {};
+        const saved = (persisted as Partial<AppState>)?.cart;
         return {
           ...current,
-          cart: persistedState.cart ?? current.cart,
+          cart: Array.isArray(saved)
+            ? saved.map((c) => ({ ...c, minimumQuantity: c.minimumQuantity ?? 1 }))
+            : [],
         };
       },
-    }
-  )
+    },
+  ),
 );

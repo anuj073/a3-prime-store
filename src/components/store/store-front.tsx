@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { back, navigate, useRoute } from "@/lib/navigation";
+import Loading from "@/app/loading";
+import { useEffect, useState } from "react";
 import { StoreHeader } from "./header";
 import { Hero } from "./hero";
 import { CategoryBar } from "./category-bar";
@@ -16,31 +18,37 @@ import type { Product, Category, StoreSettings } from "@/lib/types";
 export function StoreFront() {
   const [settings, setSettings] = useState<StoreSettings | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [products, setProducts] = useState<Product[]>([]);
+  const [catalog, setProducts] = useState<Product[]>([]);
   const [loadingProducts, setLoadingProducts] = useState(true);
 
-  const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("all");
+  const { path, parts, filters } = useRoute();
+  const search = filters.get("search") || "";
+  const category = filters.get("category") || "all";
+  const refreshCart = useStore((s) => s.refreshCart);
+  const products = catalog.filter(
+    (product) =>
+      (category === "all" || product.category === category) &&
+      [product.name, product.brand, product.description].some((value) =>
+        value?.toLowerCase().includes(search.trim().toLowerCase()),
+      ),
+  );
+  const selectedProduct =
+    parts[0] === "product" ? (catalog.find((product) => product.id === parts[1]) ?? null) : null;
 
-  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
-  const [productModalOpen, setProductModalOpen] = useState(false);
-  const [checkoutOpen, setCheckoutOpen] = useState(false);
-
-  const setCartOpen = useStore((s) => s.setCartOpen);
-
-  // Refs to hold latest values for the debounce timer
-  const searchRef = useRef(search);
-  searchRef.current = search;
+  function filter(key: string, value: string) {
+    const replacing = key === "search" && filters.has("search");
+    if (!value || (key === "category" && value === "all")) filters.delete(key);
+    else filters.set(key, value);
+    const mobileSearch = key === "search" && path === "search";
+    navigate(mobileSearch ? "search" : "", replacing || mobileSearch, filters);
+  }
 
   // Load settings + categories once on mount
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const [s, c] = await Promise.all([
-          api.getSettings(),
-          api.getCategories(),
-        ]);
+        const [s, c] = await Promise.all([api.getSettings(), api.getCategories()]);
         if (!cancelled) {
           setSettings(s);
           setCategories(c);
@@ -54,57 +62,34 @@ export function StoreFront() {
     };
   }, []);
 
-  // Load products with debounce on search change; immediate on category change
+  const cartOpen = path === "cart";
   useEffect(() => {
     let cancelled = false;
-    setLoadingProducts(true);
-
-    const fetchProducts = async () => {
-      try {
-        const params: { category?: string; search?: string } = {};
-        if (category && category !== "all") params.category = category;
-        const q = searchRef.current.trim();
-        if (q) params.search = q;
-        const data = await api.getProducts(params);
-        if (!cancelled) {
-          setProducts(data);
-        }
-      } catch (err) {
-        console.error("Failed to load products:", err);
-        if (!cancelled) setProducts([]);
-      } finally {
+    api
+      .getProducts()
+      .then((data) => {
+        if (cancelled) return;
+        setProducts(data);
+        if (useStore.getState().cart.length) refreshCart(data);
+      })
+      .catch(() => {
+        if (!cancelled) console.error("Could not refresh products");
+      })
+      .finally(() => {
         if (!cancelled) setLoadingProducts(false);
-      }
-    };
-
-    const timer = setTimeout(fetchProducts, 250);
+      });
     return () => {
       cancelled = true;
-      clearTimeout(timer);
     };
-  }, [category, search]);
+  }, [cartOpen, refreshCart]);
 
-  const handleProductClick = useCallback((p: Product) => {
-    setSelectedProduct(p);
-    setProductModalOpen(true);
-  }, []);
-
-  const handleCheckout = useCallback(() => {
-    setCartOpen(false);
-    setTimeout(() => setCheckoutOpen(true), 200);
-  }, [setCartOpen]);
-
-  const handleOrderPlaced = useCallback(() => {
-    setCheckoutOpen(false);
-    setSelectedProduct(null);
-    setProductModalOpen(false);
-  }, []);
+  if (loadingProducts) return <Loading />;
 
   return (
     <div className="flex min-h-screen flex-col">
       <StoreHeader
         settings={settings}
-        onSearchChange={setSearch}
+        onSearchChange={(q) => filter("search", q)}
         searchValue={search}
       />
 
@@ -118,7 +103,7 @@ export function StoreFront() {
           <CategoryBar
             categories={categories}
             selected={category}
-            onSelect={setCategory}
+            onSelect={(c) => filter("category", c)}
           />
 
           <div className="mb-5 flex flex-wrap items-end justify-between gap-2">
@@ -132,7 +117,9 @@ export function StoreFront() {
                   : `${products.length} ${products.length === 1 ? "product" : "products"} found`}
                 {search.trim() && (
                   <>
-                    {" "}for &ldquo;<span className="font-medium text-foreground">{search.trim()}</span>&rdquo;
+                    {" "}
+                    for &ldquo;<span className="font-medium text-foreground">{search.trim()}</span>
+                    &rdquo;
                   </>
                 )}
               </p>
@@ -142,7 +129,7 @@ export function StoreFront() {
           <ProductGrid
             products={products}
             loading={loadingProducts}
-            onProductClick={handleProductClick}
+            onProductClick={(p) => navigate("product/" + p.id, false, filters)}
             contactPhone={settings?.phone}
           />
         </section>
@@ -153,16 +140,22 @@ export function StoreFront() {
       {/* Overlays */}
       <ProductModal
         product={selectedProduct}
-        open={productModalOpen}
-        onOpenChange={setProductModalOpen}
+        open={!!selectedProduct}
+        onOpenChange={(open) => {
+          if (!open) back();
+        }}
         contactPhone={settings?.phone}
       />
-      <CartDrawer onCheckout={handleCheckout} />
-      <CheckoutModal
-        open={checkoutOpen}
-        onOpenChange={setCheckoutOpen}
-        onPlaced={handleOrderPlaced}
-      />
+      <CartDrawer onCheckout={() => navigate("checkout")} />
+      {path === "checkout" && (
+        <CheckoutModal
+          open
+          onOpenChange={(open) => {
+            if (!open) back("cart");
+          }}
+          onPlaced={() => navigate("", true)}
+        />
+      )}
     </div>
   );
 }

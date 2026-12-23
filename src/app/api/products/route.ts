@@ -1,3 +1,5 @@
+import { insertPosition, productOrder, validProductNumbers, lockCatalog } from "@/lib/catalog";
+import { notify } from "@/lib/push";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { verifyAdmin, adminErrorResponse } from "@/lib/auth";
@@ -20,6 +22,7 @@ export async function GET(req: NextRequest) {
   const admin = searchParams.get("admin") === "true";
 
   const where: Record<string, unknown> = {};
+  if (admin && !(await verifyAdmin(req))) return adminErrorResponse();
   if (!admin) where.active = true;
   if (category && category !== "all") where.category = category;
   if (featured === "true") where.featured = true;
@@ -33,7 +36,7 @@ export async function GET(req: NextRequest) {
 
   const products = await db.product.findMany({
     where,
-    orderBy: { createdAt: "desc" },
+    orderBy: productOrder,
   });
 
   return NextResponse.json(
@@ -41,7 +44,7 @@ export async function GET(req: NextRequest) {
       ...p,
       images: safeParse(p.images),
     })),
-    { headers: NO_CACHE }
+    { headers: NO_CACHE },
   );
 }
 
@@ -67,31 +70,37 @@ export async function POST(req: NextRequest) {
   } = body;
 
   if (!name || price == null) {
-    return NextResponse.json(
-      { error: "Name and price are required" },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: "Name and price are required" }, { status: 400 });
   }
 
-  const product = await db.product.create({
-    data: {
-      name,
-      description: description || "",
-      price: Number(price),
-      originalPrice: originalPrice ? Number(originalPrice) : null,
-      category: category || null,
-      imageUrl: imageUrl || null,
-      images: JSON.stringify(images || (imageUrl ? [imageUrl] : [])),
-      stock: Number(stock) || 0,
-      unit: unit || null,
-      brand: brand || null,
-      featured: Boolean(featured),
-      active: active !== false,
-      showPrice: showPrice != null ? Boolean(showPrice) : true,
-      rating: Number(rating) || 0,
-    },
+  if (!validProductNumbers(body)) {
+    return NextResponse.json({ error: "Invalid position, stock or minimum quantity" }, { status: 400 });
+  }
+  const product = await db.$transaction(async (tx) => {
+    await lockCatalog(tx);
+    const position = await insertPosition(tx, body.position);
+    return tx.product.create({
+      data: {
+        name,
+        description: description || "",
+        price: Number(price),
+        originalPrice: originalPrice ? Number(originalPrice) : null,
+        category: category || null,
+        imageUrl: imageUrl || null,
+        images: JSON.stringify(images || (imageUrl ? [imageUrl] : [])),
+        stock: stock ?? 0,
+        minimumQuantity: body.minimumQuantity ?? 1,
+        position,
+        unit: unit || null,
+        brand: brand || null,
+        featured: Boolean(featured),
+        active: active !== false,
+        showPrice: showPrice != null ? Boolean(showPrice) : true,
+        rating: Number(rating) || 0,
+      },
+    });
   });
-
+  if (product.active) notify("products", product.id, product.name);
   return NextResponse.json({
     ...product,
     images: safeParse(product.images),

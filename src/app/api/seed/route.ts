@@ -3,8 +3,10 @@ import { db } from "@/lib/db";
 
 // Seed route - initializes store settings, categories, and demo products
 export async function POST(_req: NextRequest) {
+  if (process.env.NODE_ENV === "production")
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
   // Settings
-  const settings = await db.storeSettings.upsert({
+  await db.storeSettings.upsert({
     where: { id: "singleton" },
     update: {},
     create: { id: "singleton" },
@@ -52,10 +54,11 @@ export async function POST(_req: NextRequest) {
       { name: "Harpic Toilet Cleaner 1L", description: "Kills 99.9% germs and removes stains.", price: 99, originalPrice: 110, category: "Home Care", unit: "bottle", brand: "Harpic", stock: 40, rating: 4.5 },
     ];
 
-    for (const p of demo) {
+    for (const [index, p] of demo.entries()) {
       await db.product.create({
         data: {
           ...p,
+          position: index + 1,
           images: JSON.stringify([]),
         },
       });
@@ -64,7 +67,7 @@ export async function POST(_req: NextRequest) {
 
   return NextResponse.json({
     success: true,
-    settings,
+
     message: "Store seeded successfully",
   });
 }

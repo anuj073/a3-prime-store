@@ -36,9 +36,6 @@ export async function POST(req: NextRequest) {
     const result = await cloudinary.uploader.upload(b64, {
       folder: "a3-prime-store",
       resource_type: "image",
-      transformation: [
-        { width: 1200, height: 1200, crop: "limit", quality: "auto:good" },
-      ],
     });
 
     return NextResponse.json({

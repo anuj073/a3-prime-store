@@ -8,6 +8,8 @@ export type Product = {
   imageUrl: string | null;
   images: string[];
   stock: number;
+  minimumQuantity: number;
+  position: number;
   unit: string | null;
   brand: string | null;
   featured: boolean;

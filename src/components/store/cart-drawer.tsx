@@ -18,6 +18,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
+import { useRoute } from "@/lib/navigation";
+import { QuantityInput } from "./quantity-input";
 import { useStore } from "@/lib/store";
 
 type CartDrawerProps = {
@@ -33,7 +35,7 @@ function formatPrice(p: number): string {
 
 export function CartDrawer({ onCheckout }: CartDrawerProps) {
   const cart = useStore((s) => s.cart);
-  const cartOpen = useStore((s) => s.cartOpen);
+  const cartOpen = useRoute().path === "cart";
   const setCartOpen = useStore((s) => s.setCartOpen);
   const removeFromCart = useStore((s) => s.removeFromCart);
   const updateQuantity = useStore((s) => s.updateQuantity);
@@ -55,7 +57,7 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
         side="right"
         className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
       >
-        <SheetHeader className="border-b p-4">
+        <SheetHeader className="border-b p-4 pr-11">
           <div className="flex items-center justify-between">
             <SheetTitle className="flex items-center gap-2 text-lg font-bold">
               <ShoppingCart className="size-5 text-[var(--brand-blue)]" />
@@ -151,7 +153,7 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
                         <img
                           src={item.imageUrl}
                           alt={item.name}
-                          className="size-full object-cover"
+                          className="size-full object-contain"
                         />
                       ) : (
                         <div className="flex size-full items-center justify-center text-muted-foreground">
@@ -182,29 +184,29 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
                         </button>
                       </div>
 
-                      <div className="mt-1 flex items-center justify-between gap-2">
+                      <p className="text-xs text-muted-foreground">
+                        {item.maxStock ? `Min ${item.minimumQuantity} · Max ${item.maxStock}` : "Unavailable · remove to continue"}
+                      </p>
+                      <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-0.5 rounded-lg border">
                           <button
                             onClick={() =>
                               updateQuantity(item.productId, item.quantity - 1)
                             }
-                            disabled={item.quantity <= 1}
+                            disabled={item.quantity <= item.minimumQuantity || !item.maxStock}
                             className="flex size-7 items-center justify-center rounded-l-lg transition-colors hover:bg-accent disabled:opacity-50"
                             aria-label="Decrease quantity"
                           >
                             <Minus className="size-3.5" />
                           </button>
-                          <span
-                            className="min-w-8 text-center text-sm font-semibold"
-                            aria-live="polite"
-                          >
-                            {item.quantity}
-                          </span>
+                          <QuantityInput name={item.name} min={item.minimumQuantity}
+                            max={item.maxStock} value={item.quantity}
+                            onChange={(qty) => updateQuantity(item.productId, qty)} />
                           <button
                             onClick={() =>
                               updateQuantity(item.productId, item.quantity + 1)
                             }
-                            disabled={item.quantity >= (item.maxStock || 99)}
+                            disabled={item.quantity >= item.maxStock}
                             className="flex size-7 items-center justify-center rounded-r-lg transition-colors hover:bg-accent disabled:opacity-50"
                             aria-label="Increase quantity"
                           >
@@ -252,6 +254,7 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
               </div>
 
               <Button
+                disabled={cart.some(item => item.maxStock < item.quantity)}
                 onClick={onCheckout}
                 className="mt-4 h-12 w-full gap-2 text-base font-semibold text-white shadow-md transition-transform hover:scale-[1.01]"
                 style={{ backgroundColor: "var(--brand-orange)" }}

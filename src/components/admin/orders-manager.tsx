@@ -1,5 +1,7 @@
 "use client";
 
+import { useAdminDialog } from "@/lib/navigation";
+
 import { useEffect, useState, useCallback } from "react";
 import {
   ShoppingCart,
@@ -40,15 +42,10 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
 import type { Order } from "@/lib/types";
 import { cn } from "@/lib/utils";
-
-type OrdersManagerProps = {
-  token: string;
-};
 
 const STATUS_STYLES: Record<
   string,
@@ -141,16 +138,29 @@ function StatCard({
   );
 }
 
-export function OrdersManager({ token }: OrdersManagerProps) {
+export function OrdersManager() {
+  const [deleting, setDeleting] = useState(false);
+  async function deleteOrder(order: Order) {
+    if (deleting || !window.confirm(`Permanently delete order ${order.orderNumber}? This cannot be undone.`)) return;
+    setDeleting(true);
+    try {
+      await api.deleteOrder(order.id);
+      setOrders((rows) => rows.filter((row) => row.id !== order.id));
+      setSelected(null);
+      toast.success("Order deleted");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not delete order");
+    } finally { setDeleting(false); }
+  }
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<string>("__all__");
-  const [selected, setSelected] = useState<Order | null>(null);
+  const [orderId, setSelected] = useAdminDialog("detail");
+  const selected = orders.find((order) => order.id === orderId);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
-      const os = await api.getOrders(token);
+      const os = await api.getOrders();
       // newest first
       setOrders([...os].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
     } catch (err) {
@@ -159,10 +169,11 @@ export function OrdersManager({ token }: OrdersManagerProps) {
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, []);
 
   useEffect(() => {
-    load();
+    const frame = requestAnimationFrame(() => void load());
+    return () => cancelAnimationFrame(frame);
   }, [load]);
 
   const filtered =
@@ -328,7 +339,7 @@ export function OrdersManager({ token }: OrdersManagerProps) {
                   return (
                     <TableRow
                       key={o.id}
-                      onClick={() => setSelected(o)}
+                      onClick={() => setSelected(o.id)}
                       className="cursor-pointer"
                     >
                       <TableCell>
@@ -382,7 +393,7 @@ export function OrdersManager({ token }: OrdersManagerProps) {
         open={!!selected}
         onOpenChange={(o) => !o && setSelected(null)}
       >
-        <DialogContent className="max-h-[92vh] gap-0 p-0 sm:max-w-2xl">
+        <DialogContent className="max-h-[92dvh] grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-2xl">
           {selected && (
             <>
               <DialogHeader className="border-b px-6 py-4">
@@ -397,7 +408,7 @@ export function OrdersManager({ token }: OrdersManagerProps) {
                 </DialogDescription>
               </DialogHeader>
 
-              <ScrollArea className="max-h-[60vh]">
+              <div className="min-w-0 overflow-y-auto scrollbar-thin">
                 <div className="flex flex-col gap-5 px-6 py-5">
                   {/* Status */}
                   <div className="flex items-center justify-between gap-3">
@@ -474,7 +485,7 @@ export function OrdersManager({ token }: OrdersManagerProps) {
                               <img
                                 src={it.imageUrl}
                                 alt={it.name}
-                                className="size-full object-cover"
+                                className="size-full object-contain"
                                 loading="lazy"
                               />
                             ) : (
@@ -528,9 +539,13 @@ export function OrdersManager({ token }: OrdersManagerProps) {
                     </div>
                   </div>
                 </div>
-              </ScrollArea>
+              </div>
 
-              <div className="flex items-center justify-end gap-2 border-t bg-muted/30 px-6 py-4">
+              <div className="flex flex-wrap items-center justify-end gap-2 border-t bg-muted/30 px-4 py-4">
+                <Button variant="destructive" disabled={deleting} className="mr-auto"
+                  onClick={() => deleteOrder(selected)}>
+                  {deleting ? "Deleting…" : "Delete order"}
+                </Button>
                 <Button
                   variant="outline"
                   onClick={() => setSelected(null)}

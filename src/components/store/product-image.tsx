@@ -99,7 +99,7 @@ export function ProductImage({
       alt={alt}
       loading="lazy"
       onError={() => setError(true)}
-      className={cn("object-cover", className, imgClassName)}
+      className={cn("object-contain", className, imgClassName)}
     />
   );
 }

@@ -20,7 +20,6 @@ import { api } from "@/lib/api";
 import type { Product, Category, Order } from "@/lib/types";
 
 type DashboardProps = {
-  token: string;
   onNavigate?: (section: string) => void;
 };
 
@@ -118,7 +117,7 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
-export function Dashboard({ token, onNavigate }: DashboardProps) {
+export function Dashboard({ onNavigate }: DashboardProps) {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
@@ -126,14 +125,13 @@ export function Dashboard({ token, onNavigate }: DashboardProps) {
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
     try {
       const [ps, cats, os] = await Promise.all([
         api.getProducts({ admin: true }),
         api.getCategories(),
-        api.getOrders(token),
+        api.getOrders(),
       ]);
+      setError(null);
       setProducts(ps);
       setCategories(cats);
       setOrders([...os].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
@@ -143,10 +141,11 @@ export function Dashboard({ token, onNavigate }: DashboardProps) {
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, []);
 
   useEffect(() => {
-    load();
+    const frame = requestAnimationFrame(() => void load());
+    return () => cancelAnimationFrame(frame);
   }, [load]);
 
   // Stats
@@ -324,7 +323,7 @@ export function Dashboard({ token, onNavigate }: DashboardProps) {
                           <img
                             src={p.imageUrl || p.images[0]}
                             alt={p.name}
-                            className="size-full object-cover"
+                            className="size-full object-contain"
                             loading="lazy"
                           />
                         ) : (
@@ -513,7 +512,7 @@ export function Dashboard({ token, onNavigate }: DashboardProps) {
                           <img
                             src={p.imageUrl || p.images[0]}
                             alt={p.name}
-                            className="size-full object-cover"
+                            className="size-full object-contain"
                             loading="lazy"
                           />
                         ) : (

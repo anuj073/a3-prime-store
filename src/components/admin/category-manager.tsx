@@ -1,5 +1,7 @@
 "use client";
 
+import { useAdminDialog } from "@/lib/navigation";
+
 import { useEffect, useState, useCallback } from "react";
 import {
   Plus,
@@ -25,7 +27,6 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -65,10 +66,6 @@ const ICON_SUGGESTIONS = [
   "IceCreamBowl",
 ];
 
-type CategoryManagerProps = {
-  token: string;
-};
-
 type FormState = {
   name: string;
   description: string;
@@ -87,18 +84,18 @@ function emptyForm(): FormState {
   };
 }
 
-export function CategoryManager({ token }: CategoryManagerProps) {
+export function CategoryManager() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
-  const [formOpen, setFormOpen] = useState(false);
-  const [editing, setEditing] = useState<Category | null>(null);
+  const [editId, setFormOpen] = useAdminDialog("edit");
+  const editing = categories.find((item) => item.id === editId) ?? null;
+  const formOpen = editId === "new" || !!editing;
   const [form, setForm] = useState<FormState>(emptyForm());
   const [saving, setSaving] = useState(false);
-  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [deleteId, setDeleteId] = useAdminDialog("delete");
   const [deleting, setDeleting] = useState(false);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const cs = await api.getCategories();
       setCategories(cs);
@@ -111,7 +108,8 @@ export function CategoryManager({ token }: CategoryManagerProps) {
   }, []);
 
   useEffect(() => {
-    load();
+    const frame = requestAnimationFrame(() => void load());
+    return () => cancelAnimationFrame(frame);
   }, [load]);
 
   // React 19 "adjust state during render" pattern for syncing form
@@ -135,13 +133,11 @@ export function CategoryManager({ token }: CategoryManagerProps) {
   }
 
   const handleAdd = () => {
-    setEditing(null);
-    setFormOpen(true);
+    setFormOpen("new");
   };
 
   const handleEdit = (c: Category) => {
-    setEditing(c);
-    setFormOpen(true);
+    setFormOpen(c.id);
   };
 
   const handleSave = async () => {
@@ -162,10 +158,10 @@ export function CategoryManager({ token }: CategoryManagerProps) {
     setSaving(true);
     try {
       if (editing) {
-        await api.updateCategory(editing.id, payload, token);
+        await api.updateCategory(editing.id, payload);
         toast.success("Category updated", { description: payload.name });
       } else {
-        await api.createCategory(payload, token);
+        await api.createCategory(payload);
         toast.success("Category created", { description: payload.name });
       }
       setFormOpen(false);
@@ -182,7 +178,7 @@ export function CategoryManager({ token }: CategoryManagerProps) {
     if (!deleteId) return;
     setDeleting(true);
     try {
-      await api.deleteCategory(deleteId, token);
+      await api.deleteCategory(deleteId);
       toast.success("Category deleted");
       setDeleteId(null);
       await load();
@@ -267,7 +263,7 @@ export function CategoryManager({ token }: CategoryManagerProps) {
                     <img
                       src={c.imageUrl}
                       alt={c.name}
-                      className="size-full rounded-xl object-cover"
+                      className="size-full rounded-xl object-contain"
                     />
                   ) : (
                     <Tags className="size-6" />
@@ -334,7 +330,7 @@ export function CategoryManager({ token }: CategoryManagerProps) {
 
       {/* Form dialog */}
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
-        <DialogContent className="max-h-[92vh] gap-0 p-0 sm:max-w-lg">
+        <DialogContent className="max-h-[92dvh] grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-lg">
           <DialogHeader className="border-b px-6 py-4">
             <DialogTitle className="text-lg font-bold">
               {editing ? "Edit Category" : "Add Category"}
@@ -346,7 +342,7 @@ export function CategoryManager({ token }: CategoryManagerProps) {
             </DialogDescription>
           </DialogHeader>
 
-          <ScrollArea className="max-h-[60vh]">
+          <div className="min-w-0 overflow-y-auto scrollbar-thin">
             <div className="flex flex-col gap-4 px-6 py-5">
               <div className="flex flex-col gap-1.5">
                 <Label className="text-sm font-medium">
@@ -424,7 +420,6 @@ export function CategoryManager({ token }: CategoryManagerProps) {
                   onChange={(urls) =>
                     setForm((f) => ({ ...f, imageUrl: urls }))
                   }
-                  token={token}
                   max={1}
                 />
               </div>
@@ -444,7 +439,7 @@ export function CategoryManager({ token }: CategoryManagerProps) {
                 </span>
               </label>
             </div>
-          </ScrollArea>
+          </div>
 
           <div className="flex items-center justify-end gap-2 border-t bg-muted/30 px-6 py-4">
             <Button

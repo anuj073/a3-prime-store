@@ -26,7 +26,7 @@ const trustFeatures = [
 ];
 
 export function Hero({ settings }: HeroProps) {
-  const heroImage = settings.heroImageUrl || "/brand/hero.png";
+  const heroImage = settings.heroImageUrl || settings.logoUrl || "/brand/logo.png";
 
   const scrollToProducts = () => {
     const el = document.getElementById("products-section");
@@ -139,17 +139,10 @@ export function Hero({ settings }: HeroProps) {
               <img
                 src={heroImage}
                 alt="A3 Prime Store — your neighborhood store"
-                className="aspect-[16/10] w-full object-cover sm:aspect-[16/9] lg:aspect-[4/3]"
+                className={settings.heroImageUrl ? "h-auto w-full object-contain" : "mx-auto h-64 w-full object-contain p-6"}
                 loading="eager"
               />
-              <div
-                className="absolute inset-0"
-                style={{
-                  background:
-                    "linear-gradient(to top, color-mix(in oklab, var(--brand-blue) 25%, transparent), transparent 50%)",
-                }}
-              />
-              <div className="absolute bottom-4 left-4 right-4 flex items-center justify-between gap-3">
+              <div className="flex items-center justify-between gap-3 bg-card p-2">
                 <div className="rounded-lg bg-background/90 px-3 py-2 backdrop-blur-sm">
                   <p className="text-xs font-medium text-muted-foreground">
                     Owned by

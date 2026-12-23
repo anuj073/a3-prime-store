@@ -10,14 +10,12 @@ import { ProductImage } from "@/components/store/product-image";
 type ImageUploaderProps = {
   value: string[];
   onChange: (urls: string[]) => void;
-  token: string;
   max?: number;
 };
 
 export function ImageUploader({
   value,
   onChange,
-  token,
   max = 6,
 }: ImageUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -42,7 +40,7 @@ export function ImageUploader({
     await Promise.all(
       toUpload.map(async (file) => {
         try {
-          const { url } = await api.uploadImage(file, token);
+          const { url } = await api.uploadImage(file);
           newUrls.push(url);
         } catch {
           failed++;

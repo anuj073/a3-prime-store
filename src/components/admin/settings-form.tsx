@@ -22,10 +22,6 @@ import { api } from "@/lib/api";
 import { toast } from "sonner";
 import type { StoreSettings } from "@/lib/types";
 
-type SettingsFormProps = {
-  token: string;
-};
-
 type FormState = {
   storeName: string;
   tagline: string;
@@ -87,13 +83,12 @@ function emptyForm(): FormState {
   };
 }
 
-export function SettingsForm({ token }: SettingsFormProps) {
+export function SettingsForm() {
   const [form, setForm] = useState<FormState>(emptyForm());
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const s = await api.getSettings();
       setForm(fromSettings(s));
@@ -106,7 +101,8 @@ export function SettingsForm({ token }: SettingsFormProps) {
   }, []);
 
   useEffect(() => {
-    load();
+    const frame = requestAnimationFrame(() => void load());
+    return () => cancelAnimationFrame(frame);
   }, [load]);
 
   const update = <K extends keyof FormState>(key: K, val: FormState[K]) => {
@@ -142,7 +138,7 @@ export function SettingsForm({ token }: SettingsFormProps) {
 
     setSaving(true);
     try {
-      await api.updateSettings(payload, token);
+      await api.updateSettings(payload);
       toast.success("Settings saved", {
         description: payload.adminPassword
           ? "Store settings and admin password updated."
@@ -255,7 +251,6 @@ export function SettingsForm({ token }: SettingsFormProps) {
               <ImageUploader
                 value={form.logoUrl}
                 onChange={(urls) => update("logoUrl", urls)}
-                token={token}
                 max={1}
               />
             </Field>
@@ -372,7 +367,6 @@ export function SettingsForm({ token }: SettingsFormProps) {
               <ImageUploader
                 value={form.heroImageUrl}
                 onChange={(urls) => update("heroImageUrl", urls)}
-                token={token}
                 max={1}
               />
             </Field>

@@ -30,7 +30,7 @@ export function BrandLogo({
         <img
           src={settings.logoUrl}
           alt={settings.storeName || "A3 Prime Store"}
-          className={cn("rounded-lg object-cover shadow-sm", s.box)}
+          className={cn("rounded-lg object-contain shadow-sm", s.box)}
         />
       ) : (
         <div

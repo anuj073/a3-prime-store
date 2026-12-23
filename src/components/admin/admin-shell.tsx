@@ -1,6 +1,9 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { PushButton } from "@/components/push-button";
+import { useAdminDialog } from "@/lib/navigation";
+
+import { type ReactNode } from "react";
 import {
   LayoutDashboard,
   Package,
@@ -15,6 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { BrandLogo } from "@/components/store/brand-logo";
+import { api } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -42,11 +46,9 @@ const NAV_ITEMS: NavItem[] = [
 function NavList({
   active,
   onNavigate,
-  onAfterNavigate,
 }: {
   active: string;
   onNavigate: (s: string) => void;
-  onAfterNavigate?: () => void;
 }) {
   return (
     <nav className="flex flex-col gap-1 px-3 py-4" aria-label="Admin navigation">
@@ -58,7 +60,6 @@ function NavList({
             key={item.id}
             onClick={() => {
               onNavigate(item.id);
-              onAfterNavigate?.();
             }}
             className={cn(
               "group flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
@@ -114,7 +115,7 @@ function SidebarBrand() {
 }
 
 export function AdminShell({ active, onNavigate, children }: AdminShellProps) {
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileOpen, setMobileOpen] = useAdminDialog("menu");
   const setView = useStore((s) => s.setView);
   const logoutAdmin = useStore((s) => s.logoutAdmin);
 
@@ -122,7 +123,9 @@ export function AdminShell({ active, onNavigate, children }: AdminShellProps) {
     setView("store");
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try { await api.logout(); }
+    catch { toast.error("Could not sign out. Please retry."); return; }
     logoutAdmin();
     setView("store");
     toast.success("Signed out", {
@@ -158,10 +161,11 @@ export function AdminShell({ active, onNavigate, children }: AdminShellProps) {
         </div>
 
         <div className="ml-auto flex items-center gap-2">
+          <PushButton topic="orders" />
           <Button
             variant="outline"
             size="sm"
-            onClick={handleViewStore}
+            aria-label="View Store" onClick={handleViewStore}
             className="h-9 gap-1.5"
           >
             <ExternalLink className="size-4" />
@@ -170,7 +174,7 @@ export function AdminShell({ active, onNavigate, children }: AdminShellProps) {
           <Button
             variant="outline"
             size="sm"
-            onClick={handleLogout}
+            aria-label="Logout" onClick={handleLogout}
             className="h-9 gap-1.5"
           >
             <LogOut className="size-4" />
@@ -198,7 +202,7 @@ export function AdminShell({ active, onNavigate, children }: AdminShellProps) {
         </aside>
 
         {/* Mobile sidebar (Sheet) */}
-        <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+        <Sheet open={!!mobileOpen} onOpenChange={setMobileOpen}>
           <SheetContent
             side="left"
             className="w-72 border-0 bg-primary p-0 text-primary-foreground"
@@ -206,18 +210,11 @@ export function AdminShell({ active, onNavigate, children }: AdminShellProps) {
             <SheetTitle className="sr-only">Admin navigation</SheetTitle>
             <SidebarBrand />
             <div className="flex-1 overflow-y-auto scrollbar-thin">
-              <NavList
-                active={active}
-                onNavigate={onNavigate}
-                onAfterNavigate={() => setMobileOpen(false)}
-              />
+              <NavList active={active} onNavigate={onNavigate} />
             </div>
             <div className="border-t border-primary-foreground/15 p-3">
               <button
-                onClick={() => {
-                  setMobileOpen(false);
-                  handleViewStore();
-                }}
+                onClick={handleViewStore}
                 className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-primary-foreground/80 transition-colors hover:bg-primary-foreground/10 hover:text-primary-foreground"
               >
                 <Store className="size-4" />
@@ -228,7 +225,7 @@ export function AdminShell({ active, onNavigate, children }: AdminShellProps) {
         </Sheet>
 
         {/* Main content */}
-        <main className="flex-1 p-4 sm:p-6">{children}</main>
+        <main className="min-w-0 flex-1 p-4 sm:p-6">{children}</main>
       </div>
     </div>
   );

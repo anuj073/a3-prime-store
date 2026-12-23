@@ -21,7 +21,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { ImageUploader } from "./image-uploader";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
@@ -46,7 +45,6 @@ type ProductFormDialogProps = {
   onOpenChange: (o: boolean) => void;
   product: Product | null;
   categories: Category[];
-  token: string;
   onSaved: () => void;
 };
 
@@ -58,6 +56,8 @@ type FormState = {
   price: string;
   originalPrice: string;
   stock: string;
+  position: string;
+  minimumQuantity: string;
   unit: string;
   rating: string;
   featured: boolean;
@@ -75,6 +75,8 @@ function emptyForm(): FormState {
     price: "",
     originalPrice: "",
     stock: "",
+    position: "1",
+    minimumQuantity: "1",
     unit: "pack",
     rating: "0",
     featured: false,
@@ -94,6 +96,8 @@ function fromProduct(p: Product): FormState {
     price: String(p.price ?? ""),
     originalPrice: p.originalPrice != null ? String(p.originalPrice) : "",
     stock: String(p.stock ?? 0),
+    position: String(p.position),
+    minimumQuantity: String(p.minimumQuantity),
     unit: p.unit || "pack",
     rating: String(p.rating ?? 0),
     featured: !!p.featured,
@@ -108,7 +112,6 @@ export function ProductFormDialog({
   onOpenChange,
   product,
   categories,
-  token,
   onSaved,
 }: ProductFormDialogProps) {
   const [form, setForm] = useState<FormState>(emptyForm());
@@ -160,6 +163,10 @@ export function ProductFormDialog({
       e.originalPrice = "Enter a valid original price";
     if (form.stock.trim() === "" || isNaN(Number(form.stock)) || Number(form.stock) < 0)
       e.stock = "Enter valid stock";
+    for (const field of ["minimumQuantity", "position"] as const) {
+      const n = Number(form[field]);
+      if (!Number.isInteger(n) || n < 1 || n > 2147483647) e[field] = "Use a positive whole number";
+    }
     const ratingNum = Number(form.rating);
     if (isNaN(ratingNum) || ratingNum < 0 || ratingNum > 5)
       e.rating = "Rating must be between 0 and 5";
@@ -185,6 +192,8 @@ export function ProductFormDialog({
       originalPrice: form.originalPrice.trim()
         ? Number(form.originalPrice)
         : null,
+      position: Number(form.position),
+      minimumQuantity: Number(form.minimumQuantity),
       stock: Math.max(0, Math.floor(Number(form.stock))),
       unit: form.unit,
       rating: Number(form.rating),
@@ -198,12 +207,12 @@ export function ProductFormDialog({
     setSaving(true);
     try {
       if (product) {
-        await api.updateProduct(product.id, payload, token);
+        await api.updateProduct(product.id, payload);
         toast.success("Product updated", {
           description: payload.name,
         });
       } else {
-        await api.createProduct(payload, token);
+        await api.createProduct(payload);
         toast.success("Product created", {
           description: payload.name,
         });
@@ -220,7 +229,7 @@ export function ProductFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92vh] gap-0 p-0 sm:max-w-2xl">
+      <DialogContent className="max-h-[92dvh] grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-2xl">
         <DialogHeader className="border-b px-6 py-4">
           <DialogTitle className="text-lg font-bold">
             {product ? "Edit Product" : "Add Product"}
@@ -232,7 +241,7 @@ export function ProductFormDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <ScrollArea className="max-h-[60vh]">
+        <div className="min-w-0 overflow-y-auto scrollbar-thin">
           <div className="flex flex-col gap-5 px-6 py-5">
             {/* Basic info */}
             <div className="grid gap-4 sm:grid-cols-2">
@@ -348,6 +357,18 @@ export function ProductFormDialog({
               </Field>
             </div>
 
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Display position" required error={errors.position}>
+                <Input type="number" min={1} step={1} value={form.position} aria-label="Display position"
+                  onChange={(e) => update("position", e.target.value)} />
+                <p className="text-xs text-muted-foreground">1 appears first. Other products move automatically.</p>
+              </Field>
+              <Field label="Minimum quantity" required error={errors.minimumQuantity}>
+                <Input type="number" min={1} step={1} value={form.minimumQuantity} aria-label="Minimum quantity"
+                  onChange={(e) => update("minimumQuantity", e.target.value)} />
+                <p className="text-xs text-muted-foreground">Unavailable when stock is below this amount.</p>
+              </Field>
+            </div>
             {/* Show Price toggle */}
             <div className="flex flex-col gap-1.5 rounded-lg border bg-muted/30 p-3">
               <label className="flex cursor-pointer items-center justify-between gap-3">
@@ -402,12 +423,11 @@ export function ProductFormDialog({
               <ImageUploader
                 value={form.images}
                 onChange={(urls) => update("images", urls)}
-                token={token}
                 max={6}
               />
             </Field>
           </div>
-        </ScrollArea>
+        </div>
 
         <div className="flex items-center justify-end gap-2 border-t bg-muted/30 px-6 py-4">
           <Button

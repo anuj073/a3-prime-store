@@ -164,3 +164,11 @@
 .card-lift:hover {
   transform: translateY(-4px);
 }
+
+@keyframes a3-slide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(200%); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .a3-progress { animation: a3-slide 1.1s ease-in-out infinite; }
+}

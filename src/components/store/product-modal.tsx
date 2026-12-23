@@ -23,6 +23,7 @@ import { useStore } from "@/lib/store";
 import { toast } from "sonner";
 import type { Product } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { QuantityInput } from "./quantity-input";
 import { ProductImage } from "./product-image";
 
 type ProductModalProps = {
@@ -62,7 +63,7 @@ export function ProductModal({
   const imageKey = images.join("|");
   if (product && product.id !== prevProductId) {
     setPrevProductId(product.id);
-    setQty(1);
+    setQty(product.minimumQuantity);
     setActiveImage(images[0] || null);
     setPrevImageKey(imageKey);
   } else if (!product && prevProductId !== null) {
@@ -80,7 +81,7 @@ export function ProductModal({
 
   if (!product) return null;
 
-  const outOfStock = product.stock <= 0;
+  const outOfStock = product.stock < product.minimumQuantity;
   const lowStock = !outOfStock && product.stock <= 5;
   const hidePrice = product.showPrice === false;
   const phone = contactPhone || "6391304606";
@@ -104,6 +105,7 @@ export function ProductModal({
         imageUrl: activeImage || undefined,
         unit: product.unit || undefined,
         maxStock: product.stock,
+        minimumQuantity: product.minimumQuantity,
       },
       qty
     );
@@ -122,11 +124,11 @@ export function ProductModal({
         imageUrl: activeImage || undefined,
         unit: product.unit || undefined,
         maxStock: product.stock,
+        minimumQuantity: product.minimumQuantity,
       },
       qty
     );
-    onOpenChange(false);
-    setTimeout(() => setCartOpen(true), 200);
+    setCartOpen(true);
   };
 
   return (
@@ -173,6 +175,12 @@ export function ProductModal({
               )}
             </div>
 
+            {activeImage && /^https?:|^\/(?!\/)/i.test(activeImage) && (
+              <a href={activeImage} target="_blank" rel="noopener noreferrer"
+                className="text-center text-sm font-medium text-primary underline underline-offset-4">
+                View original image ↗
+              </a>
+            )}
             {images.length > 1 && (
               <div className="scrollbar-thin flex gap-2 overflow-x-auto pb-1">
                 {images.map((img, i) => (
@@ -306,25 +314,21 @@ export function ProductModal({
 
             {/* Quantity selector (only when priced) */}
             {!hidePrice && (
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <span className="text-sm font-medium text-foreground">
                   Quantity:
                 </span>
                 <div className="flex items-center gap-1 rounded-lg border">
                   <button
-                    onClick={() => setQty((q) => Math.max(1, q - 1))}
-                    disabled={outOfStock || qty <= 1}
+                    onClick={() => setQty((q) => Math.max(product.minimumQuantity, q - 1))}
+                    disabled={outOfStock || qty <= product.minimumQuantity}
                     className="flex size-9 items-center justify-center rounded-l-lg text-foreground transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
                     aria-label="Decrease quantity"
                   >
                     <Minus className="size-4" />
                   </button>
-                  <span
-                    className="min-w-10 text-center text-sm font-semibold"
-                    aria-live="polite"
-                  >
-                    {qty}
-                  </span>
+                  <QuantityInput name={product.name} min={product.minimumQuantity}
+                    max={product.stock} value={qty} onChange={setQty} />
                   <button
                     onClick={() =>
                       setQty((q) => Math.min(product.stock, q + 1))
@@ -338,7 +342,7 @@ export function ProductModal({
                 </div>
                 {!outOfStock && (
                   <span className="text-xs text-muted-foreground">
-                    Max {product.stock}
+                    Min {product.minimumQuantity} · Max {product.stock}
                   </span>
                 )}
               </div>

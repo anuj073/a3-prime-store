@@ -10,6 +10,7 @@ async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
     headers: { "Content-Type": "application/json", ...(options?.headers || {}) },
     ...options,
   });
+  if (res.status === 401 && url !== "/api/auth") window.dispatchEvent(new Event("a3-expired"));
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText }));
     throw new Error(err.error || `Request failed: ${res.status}`);
@@ -19,7 +20,12 @@ async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
 
 export const api = {
   // Products
-  getProducts: (params?: { category?: string; search?: string; featured?: boolean; admin?: boolean }) => {
+  getProducts: (params?: {
+    category?: string;
+    search?: string;
+    featured?: boolean;
+    admin?: boolean;
+  }) => {
     const q = new URLSearchParams();
     if (params?.category) q.set("category", params.category);
     if (params?.search) q.set("search", params.search);
@@ -28,42 +34,48 @@ export const api = {
     return fetchJson<Product[]>(`/api/products?${q.toString()}`);
   },
   getProduct: (id: string) => fetchJson<Product>(`/api/products/${id}`),
-  createProduct: (data: Partial<Product>, token: string) =>
-    fetchJson<Product>(`/api/products`, { method: "POST", body: JSON.stringify(data), headers: { "x-admin-token": token } }),
-  updateProduct: (id: string, data: Partial<Product>, token: string) =>
-    fetchJson<Product>(`/api/products/${id}`, { method: "PUT", body: JSON.stringify(data), headers: { "x-admin-token": token } }),
-  deleteProduct: (id: string, token: string) =>
-    fetchJson<{ success: boolean }>(`/api/products/${id}`, { method: "DELETE", headers: { "x-admin-token": token } }),
+  createProduct: (data: Partial<Product>) =>
+    fetchJson<Product>(`/api/products`, { method: "POST", body: JSON.stringify(data) }),
+  updateProduct: (id: string, data: Partial<Product>) =>
+    fetchJson<Product>(`/api/products/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteProduct: (id: string) =>
+    fetchJson<{ success: boolean }>(`/api/products/${id}`, { method: "DELETE" }),
 
   // Categories
   getCategories: () => fetchJson<Category[]>(`/api/categories`),
-  createCategory: (data: Partial<Category>, token: string) =>
-    fetchJson<Category>(`/api/categories`, { method: "POST", body: JSON.stringify(data), headers: { "x-admin-token": token } }),
-  updateCategory: (id: string, data: Partial<Category>, token: string) =>
-    fetchJson<Category>(`/api/categories/${id}`, { method: "PUT", body: JSON.stringify(data), headers: { "x-admin-token": token } }),
-  deleteCategory: (id: string, token: string) =>
-    fetchJson<{ success: boolean }>(`/api/categories/${id}`, { method: "DELETE", headers: { "x-admin-token": token } }),
+  createCategory: (data: Partial<Category>) =>
+    fetchJson<Category>(`/api/categories`, { method: "POST", body: JSON.stringify(data) }),
+  updateCategory: (id: string, data: Partial<Category>) =>
+    fetchJson<Category>(`/api/categories/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteCategory: (id: string) =>
+    fetchJson<{ success: boolean }>(`/api/categories/${id}`, { method: "DELETE" }),
 
   // Settings
   getSettings: () => fetchJson<StoreSettings>(`/api/settings`),
-  updateSettings: (data: Partial<StoreSettings> & { adminPassword?: string }, token: string) =>
-    fetchJson<StoreSettings>(`/api/settings`, { method: "PUT", body: JSON.stringify(data), headers: { "x-admin-token": token } }),
+  updateSettings: (data: Partial<StoreSettings> & { adminPassword?: string }) =>
+    fetchJson<StoreSettings>(`/api/settings`, { method: "PUT", body: JSON.stringify(data) }),
 
   // Auth
   login: (password: string) =>
-    fetchJson<{ token: string; storeName: string }>(`/api/auth`, { method: "POST", body: JSON.stringify({ password }) }),
+    fetchJson<{ authenticated: boolean }>(`/api/auth`, {
+      method: "POST",
+      body: JSON.stringify({ password }),
+    }),
+
+  session: () => fetchJson<{ authenticated: boolean }>("/api/auth"),
+  logout: () => fetchJson("/api/auth", { method: "DELETE" }),
+  deleteOrder: (id: string) => fetchJson(`/api/orders/${id}`, { method: "DELETE" }),
 
   // Orders
-  getOrders: (token: string) =>
-    fetchJson<Order[]>(`/api/orders`, { headers: { "x-admin-token": token } }),
+  getOrders: () => fetchJson<Order[]>(`/api/orders`),
   createOrder: (data: any) =>
     fetchJson<Order>(`/api/orders`, { method: "POST", body: JSON.stringify(data) }),
 
   // Upload (FormData)
-  uploadImage: async (file: File, token: string): Promise<{ url: string }> => {
+  uploadImage: async (file: File): Promise<{ url: string }> => {
     const fd = new FormData();
     fd.append("file", file);
-    const res = await fetch(`/api/upload`, { method: "POST", headers: { "x-admin-token": token }, body: fd });
+    const res = await fetch(`/api/upload`, { method: "POST", body: fd });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ error: res.statusText }));
       throw new Error(err.error || "Upload failed");
