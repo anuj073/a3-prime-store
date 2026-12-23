@@ -55,35 +55,26 @@ test("admin editor fits a phone and restores the products list on Back", async (
 });
 
 for (const width of [360, 768, 1588]) {
-  test(`Canva hero keeps the full 5:2 frame above all copy at ${width}px`, async ({ page }) => {
+  test(`Uploaded homepage banner stays uncropped above the text at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 850 });
-    // Exercise our layout without depending on Canva's network or playback state.
-    await page.route("https://www.canva.com/**", route => route.fulfill({
-      contentType: "text/html", body: '<body style="margin:0;background:#e6eef7"></body>',
-    }));
     await page.route("**/api/settings", route => route.fulfill({ json: {
       storeName: "A3 Prime Store", heroImageUrl: "/brand/logo.png",
       heroTitle: "Fresh Products. Honest Prices.", announcement: "Shop our new collection",
       freeShipMsg: "Free local delivery on orders above ₹499",
     }}));
     await page.goto("/");
-    const frame = page.getByTitle("A3 Prime Store product animation");
-    await expect(frame).toBeVisible();
-    await expect(frame).toHaveAttribute("src", "https://www.canva.com/design/DAHej8_OR9g/Ul4e17_VdQtsP7Q_IujnHw/watch?embed");
-    const box = await frame.boundingBox();
-    expect(box).toBeTruthy();
-    expect(Math.abs(box!.height - box!.width * 0.4)).toBeLessThan(1);
-    expect(box!.width).toBeGreaterThanOrEqual(Math.min(width, 1280) - 48);
     const hero = page.getByRole("region", { name: /Fresh Products/ });
+    const photo = hero.getByRole("img", { name: "A3 Prime Store store banner" });
+    await expect(photo).toBeVisible();
+    await expect(photo).toHaveAttribute("src", "/brand/logo.png");
+    await expect(photo).toHaveCSS("object-fit", "contain");
+    await expect(hero.locator("iframe, video, a")).toHaveCount(0);
+    const box = await photo.boundingBox();
+    expect(box!.width).toBeGreaterThanOrEqual(Math.min(width, 1280) - 48);
     for (const item of await hero.locator("button, a, h1, p").all()) {
       expect((await item.boundingBox())!.y).toBeGreaterThanOrEqual(box!.y + box!.height - 1);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    await hero.getByRole("button", { name: "View photo" }).click();
-    await expect(frame).toHaveCount(0);
-    await expect(hero.getByRole("img")).toHaveCSS("object-fit", "contain");
-    await hero.getByRole("button", { name: "Watch animation" }).click();
-    await expect(frame).toBeVisible();
     await hero.getByRole("button", { name: "Shop Now" }).click();
     await expect(page.locator("#products-section")).toBeInViewport();
   });
@@ -110,4 +101,46 @@ test("order deletion requires confirmation", async ({ page }) => {
   await button.click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(deletes).toBe(1);
+});
+
+test("admin replaces and removes the homepage banner and edits its text", async ({ page }) => {
+  await page.setViewportSize({width: 375, height: 840});
+  let settings = {
+    storeName: "Test shop", phone: "9000000000", heroImageUrl: "/brand/logo.png",
+    heroTitle: "Old heading", heroSubtitle: "Old subtitle",
+  };
+  await page.route("**/api/settings", async route => {
+    if (route.request().method() === "PUT") {
+      expect(route.request().headers()["x-admin-token"]).toBe("session");
+      settings = {...settings, ...route.request().postDataJSON()};
+    }
+    await route.fulfill({json: settings});
+  });
+  await page.route("**/api/upload", route => route.fulfill({json:{url:"/brand/logo.png?v=2"}}));
+  const openSettings = () => page.goto("/admin#admin/settings");
+  const save = async () => {
+    const saved = page.waitForResponse(r => r.url().endsWith("/api/settings") && r.request().method()==="PUT");
+    await page.getByRole("button", {name:"Save All Changes"}).last().click();
+    await saved;
+  };
+  await openSettings();
+  const picker = page.waitForEvent("filechooser");
+  await page.getByRole("button", {name:"Replace banner"}).click();
+  await (await picker).setFiles("public/brand/logo.png");
+  await expect(page.getByAltText("Homepage banner preview")).toHaveAttribute("src","/brand/logo.png?v=2");
+  await page.getByLabel("Hero Title").fill("A new collection");
+  await page.getByLabel("Hero Subtitle").fill("Now in stock");
+  await save();
+  await page.goto("/");
+  const hero = page.getByRole("region", {name:"A new collection"});
+  await expect(hero.getByRole("img")).toHaveAttribute("src","/brand/logo.png?v=2");
+  await expect(hero.getByText("Now in stock")).toBeVisible();
+  await openSettings();
+  await page.getByRole("button", {name:"Remove banner"}).click();
+  await expect(page.getByRole("button", {name:"Upload banner"})).toBeVisible();
+  await page.getByLabel("Hero Subtitle").fill("");
+  await save();
+  await page.goto("/");
+  await expect(hero).toBeVisible();
+  await expect(hero.locator("img, iframe, video, p")).toHaveCount(0);
 });

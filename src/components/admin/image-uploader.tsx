@@ -12,6 +12,8 @@ type ImageUploaderProps = {
   onChange: (urls: string[]) => void;
   token: string;
   max?: number;
+  banner?: boolean;
+  onUploadingChange?: (busy: boolean) => void;
 };
 
 export function ImageUploader({
@@ -19,6 +21,8 @@ export function ImageUploader({
   onChange,
   token,
   max = 6,
+  banner = false,
+  onUploadingChange,
 }: ImageUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
@@ -30,13 +34,15 @@ export function ImageUploader({
     const arr = Array.from(files).filter((f) => f.type.startsWith("image/"));
     if (arr.length === 0) return;
 
-    const toUpload = arr.slice(0, remaining);
-    if (toUpload.length < arr.length) {
+    if (uploading) return;
+    const toUpload = arr.slice(0, banner ? 1 : remaining);
+    if (!banner && toUpload.length < arr.length) {
       toast.info(`Only ${remaining} image(s) can be added (max ${max}).`);
     }
     if (toUpload.length === 0) return;
 
     setUploading(true);
+    onUploadingChange?.(true);
     const newUrls: string[] = [];
     let failed = 0;
     await Promise.all(
@@ -51,10 +57,11 @@ export function ImageUploader({
       })
     );
     setUploading(false);
+    onUploadingChange?.(false);
 
     if (newUrls.length > 0) {
-      onChange([...value, ...newUrls]);
-      toast.success(`${newUrls.length} image(s) added`);
+      onChange(banner ? newUrls : [...value, ...newUrls]);
+      toast.success(banner ? "Banner ready to save" : `${newUrls.length} image(s) added`);
     }
     if (failed > 0) {
       toast.error(`${failed} image(s) failed to upload`);
@@ -87,6 +94,50 @@ export function ImageUploader({
     const next = value.filter((_, i) => i !== idx);
     onChange(next);
   };
+
+  if (banner) {
+    return (
+      <div className="space-y-3">
+        {value[0] && (
+          <ProductImage
+            src={value[0]}
+            alt="Homepage banner preview"
+            className="block h-auto max-h-64 w-full rounded-lg border bg-muted/40"
+          />
+        )}
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          aria-label="Homepage banner file"
+          className="hidden"
+          onChange={onInputChange}
+          disabled={uploading}
+        />
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className="flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm font-medium hover:bg-muted disabled:opacity-60"
+            disabled={uploading}
+            onClick={() => inputRef.current?.click()}
+          >
+            {uploading ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+            {uploading ? "Uploading…" : value[0] ? "Replace banner" : "Upload banner"}
+          </button>
+          {value[0] && (
+            <button
+              type="button"
+              className="min-h-11 rounded-lg px-3 text-sm font-medium text-destructive hover:bg-destructive/10 disabled:opacity-60"
+              disabled={uploading}
+              onClick={() => onChange([])}
+            >
+              Remove banner
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-3">

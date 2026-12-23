@@ -97,6 +97,7 @@ function emptyForm(): FormState {
 export function SettingsForm({ token }: SettingsFormProps) {
   const [form, setForm] = useState<FormState>(emptyForm());
   const [loading, setLoading] = useState(true);
+  const [uploadingBanner, setUploadingBanner] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
@@ -209,7 +210,7 @@ export function SettingsForm({ token }: SettingsFormProps) {
         </div>
         <Button
           onClick={handleSave}
-          disabled={saving}
+          disabled={saving || uploadingBanner}
           className="h-10 min-h-11 gap-2 text-white shadow-sm transition-transform hover:scale-[1.02] disabled:opacity-70"
           style={{ backgroundColor: "var(--brand-orange)" }}
         >
@@ -358,12 +359,13 @@ export function SettingsForm({ token }: SettingsFormProps) {
               Homepage Hero
             </CardTitle>
             <CardDescription>
-              The first thing customers see on your homepage.
+              The full banner appears above the text. Leave the title or subtitle blank to hide it.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             <Field label="Hero Title">
               <Input
+                aria-label="Hero Title"
                 value={form.heroTitle}
                 onChange={(e) => update("heroTitle", e.target.value)}
                 className="h-10"
@@ -372,6 +374,7 @@ export function SettingsForm({ token }: SettingsFormProps) {
             </Field>
             <Field label="Hero Subtitle">
               <Textarea
+                aria-label="Hero Subtitle"
                 value={form.heroSubtitle}
                 onChange={(e) => update("heroSubtitle", e.target.value)}
                 rows={2}
@@ -379,8 +382,10 @@ export function SettingsForm({ token }: SettingsFormProps) {
                 placeholder="Everything your home needs, delivered with care."
               />
             </Field>
-            <Field label="Optional banner photo" hint="Shown when visitors select the photo instead of the Canva animation.">
+            <Field label="Homepage banner" hint="Choose a wide JPG, PNG or WebP up to 4 MB. Select Save All Changes to publish.">
               <ImageUploader
+                banner
+                onUploadingChange={setUploadingBanner}
                 value={form.heroImageUrl}
                 onChange={(urls) => update("heroImageUrl", urls)}
                 token={token}
@@ -389,7 +394,7 @@ export function SettingsForm({ token }: SettingsFormProps) {
             </Field>
             <Field
               label="Announcement"
-              hint="Shown as a small banner above the hero."
+              hint="Shown above the homepage title."
             >
               <Input
                 value={form.announcement}
@@ -460,7 +465,7 @@ export function SettingsForm({ token }: SettingsFormProps) {
         </span>
         <Button
           onClick={handleSave}
-          disabled={saving}
+          disabled={saving || uploadingBanner}
           className="h-10 min-h-11 gap-2 text-white shadow-sm transition-transform hover:scale-[1.02] disabled:opacity-70"
           style={{ backgroundColor: "var(--brand-orange)" }}
         >
