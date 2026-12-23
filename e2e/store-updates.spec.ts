@@ -52,3 +52,38 @@ test("admin editor fits a phone and restores the products list on Back", async (
   await expect(dialog).toHaveCount(0);
   await expect(page).toHaveURL(/#admin\/products$/);
 });
+
+for (const width of [360, 768, 1588]) {
+  test(`Canva hero keeps the full 5:2 frame above all copy at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 850 });
+    // Exercise our layout without depending on Canva's network or playback state.
+    await page.route("https://www.canva.com/**", route => route.fulfill({
+      contentType: "text/html", body: '<body style="margin:0;background:#e6eef7"></body>',
+    }));
+    await page.route("**/api/settings", route => route.fulfill({ json: {
+      storeName: "A3 Prime Store", heroImageUrl: "/brand/logo.png",
+      heroTitle: "Fresh Products. Honest Prices.", announcement: "Shop our new collection",
+      freeShipMsg: "Free local delivery on orders above ₹499",
+    }}));
+    await page.goto("/");
+    const frame = page.getByTitle("A3 Prime Store product animation");
+    await expect(frame).toBeVisible();
+    await expect(frame).toHaveAttribute("src", "https://www.canva.com/design/DAHej8_OR9g/Ul4e17_VdQtsP7Q_IujnHw/watch?embed");
+    const box = await frame.boundingBox();
+    expect(box).toBeTruthy();
+    expect(Math.abs(box!.height - box!.width * 0.4)).toBeLessThan(1);
+    expect(box!.width).toBeGreaterThanOrEqual(Math.min(width, 1280) - 48);
+    const hero = page.getByRole("region", { name: /Fresh Products/ });
+    for (const item of await hero.locator("button, a, h1, p").all()) {
+      expect((await item.boundingBox())!.y).toBeGreaterThanOrEqual(box!.y + box!.height - 1);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await hero.getByRole("button", { name: "View photo" }).click();
+    await expect(frame).toHaveCount(0);
+    await expect(hero.getByRole("img")).toHaveCSS("object-fit", "contain");
+    await hero.getByRole("button", { name: "Watch animation" }).click();
+    await expect(frame).toBeVisible();
+    await hero.getByRole("button", { name: "Shop Now" }).click();
+    await expect(page.locator("#products-section")).toBeInViewport();
+  });
+}

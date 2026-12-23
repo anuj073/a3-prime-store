@@ -1,201 +1,119 @@
 "use client";
 
-import { motion } from "framer-motion";
-import {
-  Truck,
-  BadgeCheck,
-  Wallet,
-  Phone,
-  ShoppingBag,
-  Sparkles,
-  ArrowRight,
-} from "lucide-react";
+import { useState } from "react";
+import { ArrowRight, ExternalLink, ImageIcon, Play, ShoppingBag, Sparkles, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import type { StoreSettings } from "@/lib/types";
 
-type HeroProps = {
-  settings: StoreSettings;
-};
+const canvaWatch = "https://www.canva.com/design/DAHej8_OR9g/Ul4e17_VdQtsP7Q_IujnHw/watch";
+const defaultTitle = "Fresh Products. Honest Prices.";
 
-const trustFeatures = [
-  { icon: Truck, title: "Fast Delivery", desc: "Local same-day delivery" },
-  { icon: BadgeCheck, title: "Quality Products", desc: "Trusted brands only" },
-  { icon: Wallet, title: "Best Prices", desc: "Honest, everyday pricing" },
-  { icon: Phone, title: "Call to Order", desc: "6391304606" },
-];
+export function Hero({ settings }: { settings: StoreSettings }) {
+  const [showPhoto, setShowPhoto] = useState(false);
+  const photo = showPhoto && settings.heroImageUrl;
+  const title = settings.heroTitle?.trim() || defaultTitle;
 
-export function Hero({ settings }: HeroProps) {
-  const heroImage = settings.heroImageUrl || settings.logoUrl || "/brand/logo.png";
-
-  const scrollToProducts = () => {
-    const el = document.getElementById("products-section");
-    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
+  function scrollToProducts() {
+    document.getElementById("products-section")?.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+      block: "start",
+    });
+  }
 
   return (
-    <section className="relative w-full overflow-hidden">
-      {/* Background gradient layer */}
-      <div
-        className="absolute inset-0 -z-10"
-        style={{
-          background:
-            "linear-gradient(135deg, color-mix(in oklab, var(--brand-blue) 8%, transparent) 0%, transparent 40%, color-mix(in oklab, var(--brand-orange) 12%, transparent) 100%)",
-        }}
-      />
+    <section aria-labelledby="store-headline" className="border-b bg-muted/25">
+      <div className="mx-auto max-w-7xl pb-6 sm:px-6 sm:pt-5 sm:pb-8">
+        {/* Reserve the entire 5:2 Canva canvas. All store copy lives outside the player. */}
+        {photo ? (
+          <img
+            src={photo}
+            alt={`${settings.storeName} store banner`}
+            className="block h-auto w-full object-contain sm:rounded-lg"
+          />
+        ) : (
+          <iframe
+            title="A3 Prime Store product animation"
+            src={`${canvaWatch}?embed`}
+            width={1500}
+            height={600}
+            className="block aspect-[5/2] h-auto w-full border-0 bg-muted shadow-sm sm:rounded-lg"
+            loading="lazy"
+            allow="fullscreen"
+            allowFullScreen
+          />
+        )}
 
-      <div className="mx-auto max-w-7xl px-3 py-8 sm:px-6 sm:py-12 lg:py-16">
-        <div className="grid items-center gap-8 lg:grid-cols-2 lg:gap-12">
-          {/* Left column */}
-          <motion.div
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, ease: "easeOut" }}
-            className="flex flex-col gap-5"
-          >
-            {settings.announcement && (
-              <motion.div
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.4, delay: 0.05 }}
-              >
-                <Badge
-                  className="brand-gradient-bg gap-1.5 rounded-full px-3 py-1 text-xs font-semibold text-white shadow-sm"
-                  variant="default"
-                >
-                  <Sparkles className="size-3" />
-                  {settings.announcement}
-                </Badge>
-              </motion.div>
-            )}
-
-            <motion.h1
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.1 }}
-              className="text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-5xl"
-            >
-              <span className="text-foreground">Fresh Products.</span>
-              <br />
-              <span className="brand-gradient-text">Honest Prices.</span>
-            </motion.h1>
-
-            <motion.p
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.15 }}
-              className="max-w-xl text-base text-muted-foreground sm:text-lg"
-            >
-              {settings.heroSubtitle ||
-                "Everything your home needs, delivered with care from A3 Prime Store."}
-            </motion.p>
-
-            <motion.div
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.2 }}
-              className="flex flex-wrap gap-3"
-            >
-              <Button
-                size="lg"
-                onClick={scrollToProducts}
-                className="h-12 gap-2 px-6 text-base text-white shadow-md transition-transform hover:scale-[1.02]"
-                style={{ backgroundColor: "var(--brand-orange)" }}
-              >
-                <ShoppingBag className="size-5" />
-                Shop Now
-              </Button>
-              <Button
-                size="lg"
-                variant="outline"
-                onClick={scrollToProducts}
-                className="h-12 gap-2 px-6 text-base"
-              >
-                View Offers
-                <ArrowRight className="size-4" />
-              </Button>
-            </motion.div>
-
+        <div className="px-4 sm:px-0">
+          <div className="flex flex-wrap items-center justify-end gap-x-5 gap-y-1 py-2 text-xs font-medium text-muted-foreground">
             {settings.freeShipMsg && (
-              <motion.p
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ duration: 0.5, delay: 0.25 }}
-                className="text-sm font-medium text-[var(--brand-orange)]"
-              >
+              <p className="mr-auto flex items-center gap-1.5">
+                <Truck className="size-4 shrink-0 text-[var(--brand-orange)]" aria-hidden />
                 {settings.freeShipMsg}
-              </motion.p>
+              </p>
             )}
-          </motion.div>
-
-          {/* Right column: hero image */}
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.6, ease: "easeOut", delay: 0.15 }}
-            className="relative order-first lg:order-last"
-          >
-            <div className="relative overflow-hidden rounded-2xl border shadow-xl">
-              <img
-                src={heroImage}
-                alt="A3 Prime Store — your neighborhood store"
-                className={settings.heroImageUrl ? "h-auto w-full object-contain" : "mx-auto h-64 w-full object-contain p-6"}
-                loading="eager"
-              />
-              <div className="flex items-center justify-between gap-3 bg-card p-2">
-                <div className="rounded-lg bg-background/90 px-3 py-2 backdrop-blur-sm">
-                  <p className="text-xs font-medium text-muted-foreground">
-                    Owned by
-                  </p>
-                  <p className="text-sm font-bold text-foreground">
-                    {settings.ownerName || "Akash Maurya"}
-                  </p>
-                </div>
-                <div className="rounded-lg bg-background/90 px-3 py-2 text-right backdrop-blur-sm">
-                  <p className="text-xs font-medium text-muted-foreground">
-                    Located at
-                  </p>
-                  <p className="text-sm font-bold text-foreground">
-                    Jaunpur, UP
-                  </p>
-                </div>
-              </div>
-            </div>
-          </motion.div>
-        </div>
-
-        {/* Trust strip */}
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.3 }}
-          className="mt-10 grid grid-cols-2 gap-3 border-t pt-8 sm:mt-12 lg:grid-cols-4 sm:gap-4"
-        >
-          {trustFeatures.map((f) => {
-            const Icon = f.icon;
-            return (
-              <div
-                key={f.title}
-                className="flex items-start gap-3 rounded-xl border bg-card p-3 shadow-sm sm:p-4"
+            {settings.heroImageUrl && (
+              <button
+                type="button"
+                aria-pressed={showPhoto}
+                className="inline-flex min-h-8 items-center gap-1.5 hover:text-foreground hover:underline"
+                onClick={() => setShowPhoto((visible) => !visible)}
               >
-                <div
-                  className="flex size-10 shrink-0 items-center justify-center rounded-lg text-white"
-                  style={{ backgroundColor: "var(--brand-blue)" }}
-                >
-                  <Icon className="size-5" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-foreground">
-                    {f.title}
-                  </p>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {f.desc}
-                  </p>
-                </div>
-              </div>
-            );
-          })}
-        </motion.div>
+                {photo ? (
+                  <Play className="size-3.5" aria-hidden />
+                ) : (
+                  <ImageIcon className="size-3.5" aria-hidden />
+                )}
+                {photo ? "Watch animation" : "View photo"}
+              </button>
+            )}
+            <a
+              href={`${canvaWatch}?utm_content=DAHej8_OR9g&utm_campaign=designshare&utm_medium=embeds&utm_source=link`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-8 items-center gap-1.5 hover:text-foreground hover:underline"
+            >
+              Open in Canva <ExternalLink className="size-3.5" aria-hidden />
+            </a>
+          </div>
+
+          <div className="flex flex-col gap-5 border-t pt-5 lg:flex-row lg:items-center lg:justify-between lg:gap-8">
+            <div className="min-w-0 space-y-2">
+              {settings.announcement && (
+                <p className="flex items-center gap-2 text-sm font-medium">
+                  <Sparkles className="size-4 shrink-0 text-[var(--brand-orange)]" aria-hidden />
+                  {settings.announcement}
+                </p>
+              )}
+              <h1
+                id="store-headline"
+                className="text-balance break-words text-2xl font-extrabold leading-tight tracking-tight sm:text-3xl xl:text-4xl"
+              >
+                {title === defaultTitle ? (
+                  <>
+                    Fresh Products. <span className="brand-gradient-text">Honest Prices.</span>
+                  </>
+                ) : (
+                  title
+                )}
+              </h1>
+              <p className="max-w-2xl break-words text-sm leading-relaxed text-muted-foreground sm:text-base">
+                {settings.heroSubtitle ||
+                  "Everything your home needs, delivered with care from A3 Prime Store."}
+              </p>
+            </div>
+            <div className="grid shrink-0 grid-cols-2 gap-2 sm:flex sm:gap-3">
+              <Button
+                onClick={scrollToProducts}
+                className="h-11 gap-2 bg-[var(--brand-orange)] px-3 font-semibold text-white shadow-sm hover:bg-orange-700 sm:px-6"
+              >
+                <ShoppingBag className="size-4" aria-hidden /> Shop Now
+              </Button>
+              <Button variant="outline" onClick={scrollToProducts} className="h-11 gap-2 px-3 sm:px-6">
+                View Offers <ArrowRight className="size-4" aria-hidden />
+              </Button>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   );

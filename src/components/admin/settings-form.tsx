@@ -342,7 +342,7 @@ export function SettingsForm() {
               Homepage Hero
             </CardTitle>
             <CardDescription>
-              The first thing customers see on your homepage.
+              The Canva animation appears first. Your headline and shopping buttons sit below it.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
@@ -363,14 +363,14 @@ export function SettingsForm() {
                 placeholder="Everything your home needs, delivered with care."
               />
             </Field>
-            <Field label="Hero Image" hint="Wide image (recommended 1344×768).">
+            <Field label="Optional banner photo" hint="Customers can select View photo below the animation to see the full image.">
               <ImageUploader
                 value={form.heroImageUrl}
                 onChange={(urls) => update("heroImageUrl", urls)}
                 max={1}
               />
             </Field>
-            <Field label="Announcement" hint="Shown as a small banner above the hero.">
+            <Field label="Announcement" hint="Shown below the animation, just above the headline.">
               <Input
                 value={form.announcement}
                 onChange={(e) => update("announcement", e.target.value)}
