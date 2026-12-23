@@ -1,6 +1,6 @@
 "use client";
-
 import { useAdminDialog } from "@/lib/navigation";
+import { nextStatuses } from "@/lib/pricing";
 
 import { useEffect, useState, useCallback } from "react";
 import {
@@ -42,10 +42,18 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
+
+import { Input } from "@/components/ui/input";
+import { exportCsv } from "./export-csv";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
 import type { Order } from "@/lib/types";
 import { cn } from "@/lib/utils";
+
+type OrdersManagerProps = {
+  initialStatus?: string;
+  token: string;
+};
 
 const STATUS_STYLES: Record<
   string,
@@ -58,20 +66,17 @@ const STATUS_STYLES: Record<
   },
   confirmed: {
     label: "Confirmed",
-    className:
-      "bg-blue-600 text-white hover:bg-blue-600",
+    className: "bg-blue-600 text-white hover:bg-blue-600",
     icon: CheckCircle2,
   },
   delivered: {
     label: "Delivered",
-    className:
-      "bg-emerald-600 text-white hover:bg-emerald-600",
+    className: "bg-emerald-600 text-white hover:bg-emerald-600",
     icon: CheckCircle2,
   },
   cancelled: {
     label: "Cancelled",
-    className:
-      "bg-destructive text-white hover:bg-destructive",
+    className: "bg-destructive text-white hover:bg-destructive",
     icon: XCircle,
   },
 };
@@ -138,29 +143,20 @@ function StatCard({
   );
 }
 
-export function OrdersManager() {
-  const [deleting, setDeleting] = useState(false);
-  async function deleteOrder(order: Order) {
-    if (deleting || !window.confirm(`Permanently delete order ${order.orderNumber}? This cannot be undone.`)) return;
-    setDeleting(true);
-    try {
-      await api.deleteOrder(order.id);
-      setOrders((rows) => rows.filter((row) => row.id !== order.id));
-      setSelected(null);
-      toast.success("Order deleted");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not delete order");
-    } finally { setDeleting(false); }
-  }
+export function OrdersManager({ token, initialStatus }: OrdersManagerProps) {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
-  const [statusFilter, setStatusFilter] = useState<string>("__all__");
-  const [orderId, setSelected] = useAdminDialog("detail");
-  const selected = orders.find((order) => order.id === orderId);
+  const [statusFilter, setStatusFilter] = useState<string>(
+    initialStatus || "__all__",
+  );
+  const [query, setQuery] = useState("");
+  const [orderId,setSelected]=useAdminDialog("detail");
+  const selected=orders.find(o=>o.id===orderId);
 
   const load = useCallback(async () => {
+    setLoading(true);
     try {
-      const os = await api.getOrders();
+      const os = await api.getOrders(token);
       // newest first
       setOrders([...os].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
     } catch (err) {
@@ -169,33 +165,63 @@ export function OrdersManager() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [token]);
 
   useEffect(() => {
-    const frame = requestAnimationFrame(() => void load());
-    return () => cancelAnimationFrame(frame);
+    const timer = window.setTimeout(load, 0);
+    return () => window.clearTimeout(timer);
   }, [load]);
 
-  const filtered =
-    statusFilter === "__all__"
-      ? orders
-      : orders.filter(
-          (o) => o.status?.toLowerCase() === statusFilter.toLowerCase()
-        );
+  const [updating, setUpdating] = useState(false);
+  async function removeOrder(){
+    if(!selected || updating || !window.confirm("Permanently delete order "+selected.orderNumber+"? Any reserved stock will be released. This cannot be undone."))return;
+    setUpdating(true);
+    try {
+      await api.deleteOrder(selected.id,token);
+      setOrders(current=>current.filter(o=>o.id!==selected.id));
+      setSelected(null);
+      toast.success("Order deleted");
+    }catch(error){toast.error(error instanceof Error?error.message:"Could not delete order")}
+    finally{setUpdating(false)}
+  }
+  async function updateStatus(id: string, status: string) {
+    if (
+      status === "cancelled" &&
+      !window.confirm("Cancel this order and release any reserved stock?")
+    )
+      return;
+    setUpdating(true);
+    try {
+      const order = await api.updateOrder(id, status, token);
+      setOrders((prev) => prev.map((o) => (o.id === id ? order : o)));
+
+      toast.success("Order " + status);
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Could not update order",
+      );
+    } finally {
+      setUpdating(false);
+    }
+  }
+  const term = query.trim().toLowerCase();
+  const filtered = orders.filter(
+    (o) =>
+      (statusFilter === "__all__" || o.status.toLowerCase() === statusFilter) &&
+      [o.orderNumber, o.customerName, o.customerPhone].some((v) =>
+        v.toLowerCase().includes(term),
+      ),
+  );
 
   const total = orders.length;
   const pending = orders.filter(
-    (o) => o.status?.toLowerCase() === "pending"
+    (o) => o.status?.toLowerCase() === "pending",
   ).length;
   const delivered = orders.filter(
-    (o) => o.status?.toLowerCase() === "delivered"
+    (o) => o.status?.toLowerCase() === "delivered",
   ).length;
   const revenue = orders
-    .filter(
-      (o) =>
-        o.status?.toLowerCase() !== "cancelled" &&
-        o.status?.toLowerCase() !== "pending"
-    )
+    .filter((o) => o.status === "delivered")
     .reduce((sum, o) => sum + (o.total || 0), 0);
 
   return (
@@ -256,9 +282,43 @@ export function OrdersManager() {
       {/* Filter */}
       <Card className="gap-0 p-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm font-medium text-muted-foreground">
-            Filter orders by status
-          </p>
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            aria-label="Search orders"
+            placeholder="Order number, name or phone"
+            className="sm:flex-1"
+          />
+          <Button
+            disabled={!filtered.length || loading}
+            variant="outline"
+            onClick={() =>
+              exportCsv("orders", [
+                [
+                  "Order",
+                  "Placed (IST)",
+                  "Customer",
+                  "Status",
+                  "Items",
+                  "Delivery (INR)",
+                  "Total (INR)",
+                ],
+                ...filtered.map((o) => [
+                  o.orderNumber,
+                  new Date(o.createdAt).toLocaleString("en-IN", {
+                    timeZone: "Asia/Kolkata",
+                  }),
+                  o.customerName,
+                  o.status,
+                  o.items.map((i) => i.name + " × " + i.quantity).join(", "),
+                  o.deliveryCharge,
+                  o.total,
+                ]),
+              ])
+            }
+          >
+            Export CSV ({filtered.length})
+          </Button>
           <Select value={statusFilter} onValueChange={setStatusFilter}>
             <SelectTrigger className="h-10 w-full sm:w-56">
               <SelectValue placeholder="All statuses" />
@@ -369,7 +429,7 @@ export function OrdersManager() {
                         <Badge
                           className={cn(
                             "gap-1 text-[11px] font-semibold uppercase",
-                            meta.className
+                            meta.className,
                           )}
                         >
                           <meta.icon className="size-3" />
@@ -389,10 +449,7 @@ export function OrdersManager() {
       </Card>
 
       {/* Order detail dialog */}
-      <Dialog
-        open={!!selected}
-        onOpenChange={(o) => !o && setSelected(null)}
-      >
+      <Dialog open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
         <DialogContent className="max-h-[92dvh] grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-2xl">
           {selected && (
             <>
@@ -421,7 +478,7 @@ export function OrdersManager() {
                         <Badge
                           className={cn(
                             "gap-1 text-xs font-semibold uppercase",
-                            meta.className
+                            meta.className,
                           )}
                         >
                           <meta.icon className="size-3" />
@@ -431,6 +488,24 @@ export function OrdersManager() {
                     })()}
                   </div>
 
+                  <div className="flex flex-wrap gap-2">
+                    {nextStatuses[selected.status]?.map((status) => (
+                      <Button
+                        key={status}
+                        disabled={updating}
+                        variant={
+                          status === "cancelled" ? "destructive" : "default"
+                        }
+                        onClick={() => updateStatus(selected.id, status)}
+                      >
+                        {status === "confirmed"
+                          ? "Confirm order"
+                          : status === "delivered"
+                            ? "Mark delivered"
+                            : "Cancel order"}
+                      </Button>
+                    ))}
+                  </div>
                   {/* Customer */}
                   <div className="rounded-xl border bg-muted/30 p-4">
                     <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -521,9 +596,7 @@ export function OrdersManager() {
                         </span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-muted-foreground">
-                          Delivery
-                        </span>
+                        <span className="text-muted-foreground">Delivery</span>
                         <span className="font-medium">
                           {selected.deliveryCharge === 0
                             ? "FREE"
@@ -541,11 +614,8 @@ export function OrdersManager() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-end gap-2 border-t bg-muted/30 px-4 py-4">
-                <Button variant="destructive" disabled={deleting} className="mr-auto"
-                  onClick={() => deleteOrder(selected)}>
-                  {deleting ? "Deleting…" : "Delete order"}
-                </Button>
+              <div className="flex flex-wrap items-center justify-end gap-2 border-t bg-muted/30 px-4 py-3">
+                <Button variant="destructive" disabled={updating} onClick={removeOrder}>Delete order</Button>
                 <Button
                   variant="outline"
                   onClick={() => setSelected(null)}

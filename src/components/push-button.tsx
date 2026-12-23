@@ -10,7 +10,7 @@ type Topic = "products" | "orders";
 async function preference(subscription: PushSubscription, topic: Topic, enabled?: boolean) {
   const response = await fetch("/api/push", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(topic === "orders" ? {"x-admin-token":"session"} : {}) },
     body: JSON.stringify({ subscription, topic, enabled }),
   });
   if (!response.ok)
@@ -78,20 +78,21 @@ export function PushButton({ topic }: { topic: Topic }) {
 
   return (
     <Button
-      variant="ghost"
-      size="icon"
+      variant="outline"
+      size="sm"
       title={label}
       aria-label={label}
       aria-pressed={enabled}
       disabled={busy}
       onClick={toggle}
-      className="size-9 shrink-0"
+      className="my-2 w-full shrink-0"
     >
       {enabled ? (
         <BellRing className="size-5 text-[var(--brand-orange)]" />
       ) : (
         <Bell className="size-5" />
       )}
+      {enabled ? "Disable" : "Enable"} {label.toLowerCase()}
     </Button>
   );
 }

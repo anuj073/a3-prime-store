@@ -24,6 +24,7 @@ export function StoreFront() {
   const { path, parts, filters } = useRoute();
   const search = filters.get("search") || "";
   const category = filters.get("category") || "all";
+  const [refresh, setRefresh] = useState(0);
   const refreshCart = useStore((s) => s.refreshCart);
   const products = catalog.filter(
     (product) =>
@@ -81,13 +82,14 @@ export function StoreFront() {
     return () => {
       cancelled = true;
     };
-  }, [cartOpen, refreshCart]);
+  }, [cartOpen, refreshCart, refresh]);
 
   if (loadingProducts) return <Loading />;
 
   return (
     <div className="flex min-h-screen flex-col">
       <StoreHeader
+        onProduct={(id)=>{setRefresh(n=>n+1); navigate("product/"+id)}}
         settings={settings}
         onSearchChange={(q) => filter("search", q)}
         searchValue={search}
@@ -153,7 +155,7 @@ export function StoreFront() {
           onOpenChange={(open) => {
             if (!open) back("cart");
           }}
-          onPlaced={() => navigate("", true)}
+          onPlaced={() => {setRefresh(n=>n+1);navigate("", true)}}
         />
       )}
     </div>

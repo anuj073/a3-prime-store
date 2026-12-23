@@ -45,6 +45,7 @@ type ProductFormDialogProps = {
   onOpenChange: (o: boolean) => void;
   product: Product | null;
   categories: Category[];
+  token:string;
   onSaved: () => void;
 };
 
@@ -112,6 +113,7 @@ export function ProductFormDialog({
   onOpenChange,
   product,
   categories,
+  token,
   onSaved,
 }: ProductFormDialogProps) {
   const [form, setForm] = useState<FormState>(emptyForm());
@@ -146,7 +148,7 @@ export function ProductFormDialog({
     if (!form.description.trim()) e.description = "Description is required";
     // Price is only required when the price is being shown to customers.
     if (form.showPrice) {
-      if (!form.price.trim() || isNaN(Number(form.price)) || Number(form.price) < 0)
+      if (!form.price.trim() || isNaN(Number(form.price)) || Number(form.price) <= 0)
         e.price = "Enter a valid price";
     } else {
       // When price hidden, allow empty (defaults to 0). Still validate format if provided.
@@ -165,7 +167,7 @@ export function ProductFormDialog({
       e.stock = "Enter valid stock";
     for (const field of ["minimumQuantity", "position"] as const) {
       const n = Number(form[field]);
-      if (!Number.isInteger(n) || n < 1 || n > 2147483647) e[field] = "Use a positive whole number";
+      if (!Number.isInteger(n) || n < 1 || n > (field==="minimumQuantity"?999:2147483647)) e[field] = "Use a positive whole number";
     }
     const ratingNum = Number(form.rating);
     if (isNaN(ratingNum) || ratingNum < 0 || ratingNum > 5)
@@ -207,12 +209,12 @@ export function ProductFormDialog({
     setSaving(true);
     try {
       if (product) {
-        await api.updateProduct(product.id, payload);
+        await api.updateProduct(product.id, {...payload,updatedAt:product.updatedAt},token);
         toast.success("Product updated", {
           description: payload.name,
         });
       } else {
-        await api.createProduct(payload);
+        await api.createProduct(payload,token);
         toast.success("Product created", {
           description: payload.name,
         });
@@ -364,9 +366,9 @@ export function ProductFormDialog({
                 <p className="text-xs text-muted-foreground">1 appears first. Other products move automatically.</p>
               </Field>
               <Field label="Minimum quantity" required error={errors.minimumQuantity}>
-                <Input type="number" min={1} step={1} value={form.minimumQuantity} aria-label="Minimum quantity"
+                <Input type="number" min={1} max={999} step={1} value={form.minimumQuantity} aria-label="Minimum quantity"
                   onChange={(e) => update("minimumQuantity", e.target.value)} />
-                <p className="text-xs text-muted-foreground">Unavailable when stock is below this amount.</p>
+                <p className="text-xs text-muted-foreground">Use 1–999. Unavailable when stock is below this amount.</p>
               </Field>
             </div>
             {/* Show Price toggle */}
@@ -420,7 +422,7 @@ export function ProductFormDialog({
               label="Product Images"
               hint="The first image is used as the cover photo."
             >
-              <ImageUploader
+              <ImageUploader token={token}
                 value={form.images}
                 onChange={(urls) => update("images", urls)}
                 max={6}

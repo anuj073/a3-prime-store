@@ -1,0 +1,8 @@
+.env*
+*.zip
+db/
+tool-results/
+upload/
+.zscripts/
+bun.lock
+worklog.md

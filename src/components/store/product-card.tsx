@@ -78,7 +78,7 @@ export function ProductCard({ product, onClick, contactPhone }: ProductCardProps
       price: product.price,
       imageUrl: image || undefined,
       unit: product.unit || undefined,
-      maxStock: product.stock,
+      maxStock: Math.min(999,product.stock),
       minimumQuantity: product.minimumQuantity,
     });
     toast.success("Added to cart", {

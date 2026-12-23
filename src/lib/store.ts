@@ -5,6 +5,15 @@ import { persist } from "zustand/middleware";
 import type { Product } from "./types";
 import { navigate, back } from "./navigation";
 
+function notifyCart(productId: string) {
+  void fetch("/api/notifications", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ productId }),
+    keepalive: true,
+  }).catch(() => {});
+}
+
 export type CartItem = {
   productId: string;
   name: string;
@@ -17,9 +26,15 @@ export type CartItem = {
 };
 
 type AppState = {
+  customer: { name: string } | null;
+  setCustomer: (customer: { name: string } | null) => void;
+  // Admin auth
   isAdmin: boolean;
-  setAdmin: (admin: boolean) => void;
+  adminToken: string | null;
+  setAdmin: (token: string) => void;
   logoutAdmin: () => void;
+
+  // Cart
   cart: CartItem[];
   setCartOpen: (open: boolean) => void;
   addToCart: (item: Omit<CartItem, "quantity">, qty?: number) => void;
@@ -27,7 +42,6 @@ type AppState = {
   updateQuantity: (productId: string, qty: number) => void;
   refreshCart: (products: Product[]) => void;
   clearCart: () => void;
-  setView: (view: "store" | "admin") => void;
 };
 
 function clamp(item: Pick<CartItem, "maxStock" | "minimumQuantity">, qty: number) {
@@ -37,9 +51,13 @@ function clamp(item: Pick<CartItem, "maxStock" | "minimumQuantity">, qty: number
 export const useStore = create<AppState>()(
   persist(
     (set, get) => ({
+      customer: null,
+      setCustomer: (customer) => set({ customer }),
       isAdmin: false,
-      setAdmin: (isAdmin) => set({ isAdmin }),
-      logoutAdmin: () => set({ isAdmin: false }),
+      adminToken: null,
+      setAdmin: (token) => set({ isAdmin: true, adminToken: token }),
+      logoutAdmin: () => set({ isAdmin: false, adminToken: null }),
+
       cart: [],
       setCartOpen: (open) => {
         if (open) navigate("cart");
@@ -50,11 +68,14 @@ export const useStore = create<AppState>()(
         const cart = get().cart;
         const existing = cart.find((c) => c.productId === item.productId);
         const next = { ...item, quantity: clamp(item, (existing?.quantity ?? 0) + qty) };
+        if (!existing || existing.quantity < next.quantity) notifyCart(item.productId);
         set({ cart: existing ? cart.map((c) => (c === existing ? next : c)) : [...cart, next] });
       },
       removeFromCart: (productId) => set({ cart: get().cart.filter((c) => c.productId !== productId) }),
       updateQuantity: (productId, qty) => {
         if (!Number.isInteger(qty)) return;
+        const item = get().cart.find(c=>c.productId===productId);
+        if(item && qty>item.quantity && item.quantity<item.maxStock) notifyCart(productId);
         set({
           cart: get().cart.map((c) =>
             c.productId === productId ? { ...c, quantity: clamp(c, qty) } : c,
@@ -71,7 +92,7 @@ export const useStore = create<AppState>()(
               ...item,
               name: p.name,
               price: p.price,
-              maxStock: p.stock,
+              maxStock: Math.min(999,p.stock),
               minimumQuantity: p.minimumQuantity,
               unit: p.unit ?? undefined,
               imageUrl: p.images[0] || p.imageUrl || undefined,
@@ -81,7 +102,6 @@ export const useStore = create<AppState>()(
         });
       },
       clearCart: () => set({ cart: [] }),
-      setView: (view) => navigate(view === "store" ? "" : "admin/dashboard"),
     }),
     {
       name: "a3-prime-store",

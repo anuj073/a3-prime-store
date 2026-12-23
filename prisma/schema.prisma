@@ -11,90 +11,140 @@ datasource db {
 }
 
 model Product {
-  id              String   @id @default(cuid())
+  id              String         @id @default(cuid())
   name            String
-  description     String   @default("")
-  price           Float
-  originalPrice   Float?
+  description     String         @default("")
+  price           Decimal        @db.Decimal(14, 2)
+  originalPrice   Decimal?       @db.Decimal(14, 2)
   category        String?
+  categoryRef     Category?      @relation(fields: [category], references: [name], onDelete: SetNull, onUpdate: Cascade)
+  publishedAt     DateTime?
+  activity        CartActivity[]
   imageUrl        String?
-  images          String   @default("[]") // JSON array of image URLs
-  stock           Int      @default(0)
-  minimumQuantity Int      @default(1)
-  position        Int      @default(1)
+  images          String         @default("[]") // JSON array of image URLs
+  position        Int            @default(1)
+  minimumQuantity Int            @default(1)
+  stock           Int            @default(0)
   unit            String? // kg, pcs, liter, packet, etc.
   brand           String?
-  featured        Boolean  @default(false)
-  active          Boolean  @default(true)
-  showPrice       Boolean  @default(true)
-  rating          Float    @default(0)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  featured        Boolean        @default(false)
+  active          Boolean        @default(true)
+  showPrice       Boolean        @default(true)
+  rating          Float          @default(0)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
 
-  @@index([category])
   @@index([position])
+  @@index([publishedAt])
+  @@index([category])
   @@index([featured])
   @@index([active])
 }
 
 model Category {
-  id          String   @id @default(cuid())
-  name        String   @unique
+  products    Product[]
+  id          String    @id @default(cuid())
+  name        String    @unique
   description String?
   imageUrl    String?
   icon        String? // lucide icon name
-  active      Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 }
 
 model StoreSettings {
-  id            String   @id @default("singleton")
-  storeName     String   @default("A3 Prime Store")
-  tagline       String   @default("Your Trusted Neighborhood Store")
-  ownerName     String   @default("Akash Maurya")
-  address       String   @default("Bazar Neorhia, Jaunpur - 222128, Uttar Pradesh")
-  phone         String   @default("6391304606")
-  email         String?
-  logoUrl       String?
-  heroTitle     String   @default("Fresh Products. Honest Prices.")
-  heroSubtitle  String   @default("Everything your home needs, delivered with care from A3 Prime Store.")
-  heroImageUrl  String?
-  announcement  String?
-  adminPassword String   @default("admin123")
-  whatsapp      String?
-  instagram     String?
-  facebook      String?
-  freeShipMsg   String   @default("Free local delivery on orders above ₹499")
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id           String   @id @default("singleton")
+  storeName    String   @default("A3 Prime Store")
+  tagline      String   @default("Your Trusted Neighborhood Store")
+  ownerName    String   @default("Akash Maurya")
+  address      String   @default("Bazar Neorhia, Jaunpur - 222128, Uttar Pradesh")
+  phone        String   @default("6391304606")
+  email        String?
+  logoUrl      String?
+  heroTitle    String   @default("Fresh Products. Honest Prices.")
+  heroSubtitle String   @default("Everything your home needs, delivered with care from A3 Prime Store.")
+  heroImageUrl String?
+  announcement String?
+  adminHash    String?
+  adminSetupId String?
+  whatsapp     String?
+  instagram    String?
+  facebook     String?
+  freeShipMsg  String   @default("Free local delivery on orders above ₹499")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 }
 
 model Order {
-  id              String   @id @default(cuid())
-  orderNumber     String   @unique
-  customerName    String
-  customerPhone   String
-  customerAddress String
-  customerNote    String?
-  items           String // JSON of cart items
-  subtotal        Float
-  deliveryCharge  Float    @default(0)
-  total           Float
-  status          String   @default("pending") // pending, confirmed, delivered, cancelled
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id                String    @id @default(cuid())
+  orderNumber       String    @unique
+  checkoutId        String?   @unique
+  customerId        String?
+  customer          Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  inventoryReserved Boolean   @default(false)
+  customerName      String
+  customerPhone     String
+  customerAddress   String
+  customerNote      String?
+  items             String // JSON of cart items
+  subtotal          Decimal   @db.Decimal(14, 2)
+  deliveryCharge    Decimal   @default(0) @db.Decimal(14, 2)
+  total             Decimal   @db.Decimal(14, 2)
+  status            String    @default("pending") // pending, confirmed, delivered, cancelled
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
+  @@index([customerId, createdAt])
   @@index([status])
   @@index([createdAt])
 }
 
 model AdminSession {
-  id        String       @id
-  expiresAt DateTime
   devices   PushDevice[]
+  digest    String       @id
+  expiresAt DateTime
 
   @@index([expiresAt])
+}
+
+model Limit {
+  key       String   @id
+  count     Int
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
+model Customer {
+  id           String            @id @default(cuid())
+  name         String
+  emailKey     String            @unique
+  passwordHash String
+  createdAt    DateTime          @default(now())
+  sessions     CustomerSession[]
+  orders       Order[]
+}
+
+model CustomerSession {
+  digest     String   @id
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  expiresAt  DateTime
+
+  @@index([expiresAt])
+  @@index([customerId])
+}
+
+model CartActivity {
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  hour      DateTime
+  additions Int      @default(1)
+  updatedAt DateTime @updatedAt
+
+  @@id([productId, hour])
+  @@index([updatedAt])
 }
 
 model PushKey {
@@ -109,7 +159,7 @@ model PushDevice {
   p256dh   String
   products Boolean       @default(false)
   adminId  String?
-  session  AdminSession? @relation(fields: [adminId], references: [id], onDelete: SetNull)
+  session  AdminSession? @relation(fields: [adminId], references: [digest], onDelete: SetNull)
 
   @@index([adminId])
 }

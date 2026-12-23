@@ -41,7 +41,7 @@ export function notify(topic: "products" | "orders", id: string, label: string) 
       title: topic === "orders" ? "New order received" : "New at A3 Prime Store",
       body: topic === "orders" ? `Order ${label}` : label.slice(0, 120),
       tag: topic + "-" + id,
-      path: topic === "orders" ? "/#admin/orders/detail/" + id : "/#product/" + id,
+      path: topic === "orders" ? "/admin#admin/orders/detail/" + id : "/#product/" + id,
     });
     for (let i = 0; i < devices.length; i += 15) {
       await Promise.all(

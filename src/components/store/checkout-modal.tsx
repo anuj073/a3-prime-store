@@ -35,8 +35,7 @@ type CheckoutModalProps = {
   onPlaced: () => void;
 };
 
-const FREE_DELIVERY_THRESHOLD = 499;
-const DELIVERY_FEE = 40;
+import { totals } from "@/lib/pricing";
 
 function formatPrice(p: number): string {
   return `₹${Number.isInteger(p) ? p : p.toFixed(2)}`;
@@ -58,32 +57,22 @@ export function CheckoutModal({
 }: CheckoutModalProps) {
   const cart = useStore((s) => s.cart);
   const clearCart = useStore((s) => s.clearCart);
-  const detailsKey = "a3-delivery-details";
-  const [saved] = useState<FormState | null>(() => {
-    try {
-      const value = JSON.parse(localStorage.getItem(detailsKey) || "null");
-      if (value && [value.customerName, value.customerPhone, value.customerAddress].every(v => typeof v === "string")) {
-        return { ...value, customerNote: "" };
-      }
-    } catch { /* Storage may be disabled. */ }
-    return null;
-  });
-  const [remember, setRemember] = useState(!!saved);
-  const [form, setForm] = useState<FormState>(saved ?? {
-    customerName: "", customerPhone: "", customerAddress: "", customerNote: "",
+
+
+  const account = useStore((s) => s.customer);
+  const [form, setForm] = useState<FormState>({
+    customerName: account?.name ?? "",
+    customerPhone: "",
+    customerAddress: "",
+    customerNote: "",
   });
   const [errors, setErrors] = useState<FormErrors>({});
   const [submitting, setSubmitting] = useState(false);
   const [placedOrder, setPlacedOrder] = useState<Order | null>(null);
 
-  const subtotal = cart.reduce(
-    (sum, item) => sum + item.price * item.quantity,
-    0
-  );
-  const deliveryCharge =
-    subtotal === 0 || subtotal >= FREE_DELIVERY_THRESHOLD ? 0 : DELIVERY_FEE;
-  const total = subtotal + deliveryCharge;
-
+  const [checkoutId] = useState(() => crypto.randomUUID());
+  const [message, setMessage] = useState("");
+  const { subtotal, deliveryCharge, total } = totals(cart);
   const validate = (): boolean => {
     const e: FormErrors = {};
     if (!form.customerName.trim()) e.customerName = "Name is required";
@@ -92,7 +81,7 @@ export function CheckoutModal({
 
     const phone = form.customerPhone.trim();
     if (!phone) e.customerPhone = "Phone number is required";
-    else if (!/^\d{10}$/.test(phone))
+    else if (!/^[6-9]\d{9}$/.test(phone))
       e.customerPhone = "Enter a valid 10-digit phone number";
 
     if (!form.customerAddress.trim())
@@ -115,6 +104,8 @@ export function CheckoutModal({
       return;
     }
 
+    if (submitting) return;
+    setMessage("");
     setSubmitting(true);
     try {
       const order = await api.createOrder({
@@ -122,31 +113,18 @@ export function CheckoutModal({
         customerPhone: form.customerPhone.trim(),
         customerAddress: form.customerAddress.trim(),
         customerNote: form.customerNote.trim() || null,
-        items: cart.map((c) => ({
-          productId: c.productId,
-          name: c.name,
-          price: c.price,
-          quantity: c.quantity,
-          imageUrl: c.imageUrl,
-          unit: c.unit,
-        })),
-        subtotal,
-        deliveryCharge,
-        total,
+        items: cart.map(({ productId, quantity }) => ({ productId, quantity })),
+        checkoutId,
+        expectedTotal: total,
       });
-      if (remember) {
-        const { customerName, customerPhone, customerAddress } = form;
-        try { localStorage.setItem(detailsKey, JSON.stringify({ customerName, customerPhone, customerAddress })); }
-        catch { toast.info("This browser could not save your delivery details."); }
-      }
       clearCart();
       setPlacedOrder(order);
       toast.success("Order placed successfully!", {
         description: `Order ${order.orderNumber}`,
       });
     } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : "Failed to place order";
+      const msg = err instanceof Error ? err.message : "Failed to place order";
+      setMessage(msg);
       toast.error("Order failed", { description: msg });
     } finally {
       setSubmitting(false);
@@ -156,7 +134,7 @@ export function CheckoutModal({
   const handleContinue = () => {
     setPlacedOrder(null);
     setForm({
-      customerName: "",
+      customerName: account?.name ?? "",
       customerPhone: "",
       customerAddress: "",
       customerNote: "",
@@ -168,9 +146,10 @@ export function CheckoutModal({
     <Dialog
       open={open}
       onOpenChange={(o) => {
-        if (submitting) return;
-        if (placedOrder) handleContinue();
-        else onOpenChange(o);
+        if (!submitting) {
+          if (placedOrder && !o) onPlaced();
+          else onOpenChange(o);
+        }
       }}
     >
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl scrollbar-thin">
@@ -180,12 +159,12 @@ export function CheckoutModal({
               <CheckCircle2 className="size-12 text-emerald-600" />
             </div>
             <div>
-              <h2 className="text-2xl font-bold text-foreground">
+              <DialogTitle className="text-2xl font-bold text-foreground">
                 Order Placed!
-              </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
+              </DialogTitle>
+              <DialogDescription>
                 Thank you for shopping with A3 Prime Store.
-              </p>
+              </DialogDescription>
             </div>
             <div className="w-full max-w-sm rounded-xl border bg-muted/30 p-4">
               <p className="text-xs uppercase tracking-wide text-muted-foreground">
@@ -210,9 +189,7 @@ export function CheckoutModal({
             </div>
             <p className="max-w-sm text-xs text-muted-foreground">
               We&apos;ll call you shortly on{" "}
-              <span className="font-medium">
-                {placedOrder.customerPhone}
-              </span>{" "}
+              <span className="font-medium">{placedOrder.customerPhone}</span>{" "}
               to confirm your order and delivery time.
             </p>
             <Button
@@ -227,18 +204,13 @@ export function CheckoutModal({
         ) : (
           <>
             <DialogHeader>
-              <DialogTitle className="text-xl font-bold">
-                Checkout
-              </DialogTitle>
+              <DialogTitle className="text-xl font-bold">Checkout</DialogTitle>
               <DialogDescription>
                 Enter your delivery details to place the order.
               </DialogDescription>
             </DialogHeader>
 
-            <form
-              onSubmit={handleSubmit}
-              className="grid gap-5 md:grid-cols-2"
-            >
+            <form onSubmit={handleSubmit} className="grid gap-5 md:grid-cols-2">
               {/* Left: Form */}
               <div className="flex flex-col gap-3">
                 <div className="flex flex-col gap-1.5">
@@ -247,6 +219,7 @@ export function CheckoutModal({
                   </Label>
                   <Input
                     id="ck-name"
+                    maxLength={100}
                     value={form.customerName}
                     onChange={(e) =>
                       setForm((f) => ({ ...f, customerName: e.target.value }))
@@ -264,20 +237,23 @@ export function CheckoutModal({
 
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="ck-phone" className="gap-1.5">
-                    <Phone className="size-3.5" /> Phone Number *
+                    <Phone className="size-3.5" /> Mobile number (+91) *
                   </Label>
                   <Input
                     id="ck-phone"
+                    disabled={submitting}
+                    autoComplete="tel-national"
                     type="tel"
                     inputMode="numeric"
                     maxLength={10}
                     value={form.customerPhone}
-                    onChange={(e) =>
-                      setForm((f) => ({
-                        ...f,
-                        customerPhone: e.target.value.replace(/\D/g, "").slice(0, 10),
-                      }))
-                    }
+                    onChange={(e) => {
+                      const customerPhone = e.target.value
+                        .replace(/\D/g, "")
+                        .slice(0, 10);
+                      setForm((f) => ({ ...f, customerPhone }));
+                      setMessage("");
+                    }}
                     placeholder="10-digit mobile number"
                     aria-invalid={!!errors.customerPhone}
                     className="h-10"
@@ -295,6 +271,7 @@ export function CheckoutModal({
                   </Label>
                   <Textarea
                     id="ck-addr"
+                    maxLength={500}
                     value={form.customerAddress}
                     onChange={(e) =>
                       setForm((f) => ({
@@ -314,20 +291,12 @@ export function CheckoutModal({
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <label className="mb-2 flex items-center gap-2 text-sm">
-                    <input type="checkbox" checked={remember} onChange={(e) => {
-                      setRemember(e.target.checked);
-                      if (!e.target.checked) {
-                        try { localStorage.removeItem(detailsKey); } catch { toast.error("Cannot clear saved details"); }
-                      }
-                    }} />
-                    Remember my delivery details on this device
-                  </label>
                   <Label htmlFor="ck-note" className="gap-1.5">
                     <StickyNote className="size-3.5" /> Note (optional)
                   </Label>
                   <Textarea
                     id="ck-note"
+                    maxLength={500}
                     value={form.customerNote}
                     onChange={(e) =>
                       setForm((f) => ({ ...f, customerNote: e.target.value }))
@@ -381,9 +350,7 @@ export function CheckoutModal({
                 <div className="rounded-xl border p-3">
                   <div className="flex items-center justify-between text-sm">
                     <span className="text-muted-foreground">Subtotal</span>
-                    <span className="font-medium">
-                      {formatPrice(subtotal)}
-                    </span>
+                    <span className="font-medium">{formatPrice(subtotal)}</span>
                   </div>
                   <div className="mt-1 flex items-center justify-between text-sm">
                     <span className="text-muted-foreground">Delivery</span>
@@ -411,6 +378,11 @@ export function CheckoutModal({
               </div>
 
               <div className="md:col-span-2">
+                {message && (
+                  <p role="alert" className="pb-2 text-sm text-destructive">
+                    {message}
+                  </p>
+                )}
                 <Button
                   type="submit"
                   disabled={submitting || cart.length === 0}
@@ -438,6 +410,7 @@ export function CheckoutModal({
                     onOpenChange(false);
 
                   }}
+                  disabled={submitting}
                   className="mt-1 h-10 w-full text-sm"
                 >
                   Back to Cart

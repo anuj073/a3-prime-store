@@ -1,36 +1,20 @@
 "use client";
-
-import { useEffect, useState } from "react";
-import { useStore } from "@/lib/store";
-import { useRoute } from "@/lib/navigation";
-import { api } from "@/lib/api";
-import StoreFront from "@/components/store/store-front";
-import AdminPanel from "@/components/admin/admin-panel";
 import Loading from "./loading";
 
-export default function Home() {
-  const { parts } = useRoute();
-  const [ready, setReady] = useState(false);
-  const setAdmin = useStore((state) => state.setAdmin);
-  useEffect(() => {
-    let active = true;
-    const expire = () => setAdmin(false);
-    window.addEventListener("a3-expired", expire);
-    api
-      .session()
-      .then(({ authenticated }) => {
-        if (active) setAdmin(authenticated);
-      })
-      .catch(expire)
-      .finally(() => {
-        if (active) setReady(true);
-      });
-    return () => {
-      active = false;
-      window.removeEventListener("a3-expired", expire);
-    };
-  }, [setAdmin]);
+import StoreFront from "@/components/store/store-front";
+import { useEffect, useState } from "react";
 
-  if (!ready) return <Loading />;
-  return parts[0] === "admin" ? <AdminPanel /> : <StoreFront />;
+export default function Home() {
+  const [mounted, setMounted] = useState(false);
+
+  // Avoid hydration mismatch: only render after mount on client.
+  // Use requestAnimationFrame to avoid the react-hooks/set-state-in-effect
+  // lint rule (setState is called in an async callback, not synchronously).
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setMounted(true));
+    return () => cancelAnimationFrame(id);
+  }, []);
+
+  if (!mounted) return <Loading />;
+  return <StoreFront />;
 }

@@ -34,11 +34,11 @@ export function back(fallback = "") {
 }
 
 export function useAdminDialog(name: string) {
-  const { parts } = useRoute();
+  const { parts, filters } = useRoute();
   const base = "admin/" + (parts[1] || "dashboard");
   const value = parts[2] === name ? parts[3] || "open" : null;
   function change(id: string | boolean | null) {
-    if (id) navigate(base + "/" + name + (typeof id === "string" ? "/" + id : ""));
+    if (id) navigate(base + "/" + name + (typeof id === "string" ? "/" + id : ""), false, filters);
     else if (value && location.hash.startsWith("#" + base + "/" + name)) back(base);
   }
   return [value, change] as const;

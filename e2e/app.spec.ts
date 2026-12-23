@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-const ADMIN_PASSWORD = "admin123";
+const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD || "";
 
 // Desktop viewport so sm: breakpoints don't hide elements
 test.use({ viewport: { width: 1280, height: 800 } });
@@ -10,9 +10,9 @@ async function waitForStorefront(page: import("@playwright/test").Page) {
   await page.goto("/");
   await page.waitForLoadState("networkidle");
   // Wait for products to appear (the "N products found" text means data loaded)
-  await expect(
-    page.getByText(/\d+ products? found/)
-  ).toBeVisible({ timeout: 20000 });
+  await expect(page.getByText(/\d+ products? found/)).toBeVisible({
+    timeout: 20000,
+  });
 }
 
 // ============================================================
@@ -23,10 +23,14 @@ test.describe("Storefront", () => {
     await waitForStorefront(page);
 
     // Hero should show the main headline
-    await expect(page.getByText("Fresh Products.").first()).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText("Fresh Products.").first()).toBeVisible({
+      timeout: 5000,
+    });
 
     // Shop Now CTA should exist
-    await expect(page.getByRole("button", { name: /shop now/i }).first()).toBeVisible({ timeout: 5000 });
+    await expect(
+      page.getByRole("button", { name: /shop now/i }).first(),
+    ).toBeVisible({ timeout: 5000 });
   });
 
   test("displays product categories", async ({ page }) => {
@@ -34,12 +38,12 @@ test.describe("Storefront", () => {
 
     // Category bar should contain "All Products" chip (use .first() to avoid footer duplicate)
     await expect(
-      page.getByRole("button", { name: "All Products" }).first()
+      page.getByRole("button", { name: "All Products" }).first(),
     ).toBeVisible({ timeout: 5000 });
 
     // Seeded categories should show up
     await expect(
-      page.getByRole("button", { name: "Beverages" }).first()
+      page.getByRole("button", { name: "Beverages" }).first(),
     ).toBeVisible({ timeout: 5000 });
   });
 
@@ -47,7 +51,9 @@ test.describe("Storefront", () => {
     await waitForStorefront(page);
 
     // At least one "Add to Cart" text button is rendered
-    await expect(page.getByText("Add to Cart").first()).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText("Add to Cart").first()).toBeVisible({
+      timeout: 5000,
+    });
   });
 
   test("search filters products", async ({ page }) => {
@@ -62,7 +68,9 @@ test.describe("Storefront", () => {
     await page.waitForTimeout(1200);
 
     // Should show "Harpic" as a product name in the results
-    await expect(page.getByText("Harpic").first()).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText("Harpic").first()).toBeVisible({
+      timeout: 5000,
+    });
   });
 
   test("category filter works", async ({ page }) => {
@@ -77,7 +85,9 @@ test.describe("Storefront", () => {
     await page.waitForTimeout(1200);
 
     // Products display should update
-    await expect(page.getByText(/\d+ products? found/)).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText(/\d+ products? found/)).toBeVisible({
+      timeout: 5000,
+    });
   });
 
   test("product modal opens on card click", async ({ page }) => {
@@ -89,7 +99,9 @@ test.describe("Storefront", () => {
     await productName.click();
 
     // Product modal (Dialog) should appear
-    await expect(page.getByRole("dialog").first()).toBeVisible({ timeout: 5000 });
+    await expect(page.getByRole("dialog").first()).toBeVisible({
+      timeout: 5000,
+    });
   });
 });
 
@@ -106,10 +118,14 @@ test.describe("Cart", () => {
     await addToCartBtn.click();
 
     // Sonner toast should confirm
-    await expect(page.getByText("Added to cart")).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText("Added to cart")).toBeVisible({
+      timeout: 5000,
+    });
 
     // Cart button's aria-label should update to show 1 item
-    await expect(page.getByLabel(/cart with 1/i)).toBeVisible({ timeout: 5000 });
+    await expect(page.getByLabel(/cart with 1/i)).toBeVisible({
+      timeout: 5000,
+    });
   });
 
   test("cart drawer opens and shows items", async ({ page }) => {
@@ -127,121 +143,115 @@ test.describe("Cart", () => {
     await cartBtn.click();
 
     // Cart drawer should show
-    await expect(page.getByText("Shopping Cart").first()).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText("Shopping Cart").first()).toBeVisible({
+      timeout: 5000,
+    });
   });
 });
 
 // ============================================================
 // Admin
 // ============================================================
+async function login(
+  page: import("@playwright/test").Page,
+  password = ADMIN_PASSWORD,
+) {
+  await page.goto("/admin");
+  await page.getByLabel("Admin password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+}
+
 test.describe("Admin Login", () => {
-  test("navigates to admin and shows login prompt", async ({ page }) => {
+  test("separates storefront, customer account and admin sign in", async ({
+    page,
+  }) => {
     await waitForStorefront(page);
-
-    // Click Admin button (aria-label="Open admin panel")
-    const adminBtn = page.getByLabel("Open admin panel").first();
-    await expect(adminBtn).toBeVisible({ timeout: 5000 });
-    await adminBtn.click();
-
-    // Should show the admin access-required page
+    await expect(page.getByLabel("Open admin panel")).toHaveCount(0);
+    await page.goto("/account");
     await expect(
-      page.getByText("Admin access required").first()
-    ).toBeVisible({ timeout: 10000 });
+      page.getByRole("heading", { name: "Create account" }),
+    ).toBeVisible();
+    await page.goto("/admin");
+    await expect(
+      page.getByRole("heading", { name: "Admin sign in" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("navigation", { name: "Admin navigation" }),
+    ).toHaveCount(0);
+    expect((await page.request.get("/api/orders")).status()).toBe(401);
   });
-
-  test("logs in with correct password", async ({ page }) => {
-    await waitForStorefront(page);
-
-    // Click Admin button
-    const adminBtn = page.getByLabel("Open admin panel").first();
-    await expect(adminBtn).toBeVisible({ timeout: 5000 });
-    await adminBtn.click();
-
-    // Click "Sign In"
-    const signInBtn = page.getByRole("button", { name: /Sign In/i }).first();
-    await expect(signInBtn).toBeVisible({ timeout: 10000 });
-    await signInBtn.click();
-
-    // Login dialog should be open
-    await expect(page.getByText("Admin Login")).toBeVisible({ timeout: 5000 });
-
-    // Enter password — use role selector with .first() to avoid matching the show-password button
-    const passwordInput = page.getByRole("textbox", { name: /password/i });
-    await expect(passwordInput).toBeVisible({ timeout: 5000 });
-    await passwordInput.fill(ADMIN_PASSWORD);
-
-    // Click Login button (use text selector)
-    const loginBtn = page.locator('button:has-text("Login"):not([aria-label])').last();
-    await loginBtn.click();
-
-    // Should show admin dashboard
-    await expect(page.getByText("Dashboard").first()).toBeVisible({ timeout: 10000 });
+  test("mobile admin menu and sign out", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await login(page);
+    await expect(page.getByText("Order activity")).toBeVisible();
+    expect(
+      await page.evaluate(() => document.body.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+    await page.getByLabel("Open admin menu").click();
+    await page.getByRole("button", { name: "Products", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Add product" }).first(),
+    ).toBeVisible();
+    await page.getByLabel("Log out", { exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "Admin sign in" }),
+    ).toBeVisible();
   });
-
-  test("shows error on wrong password", async ({ page }) => {
-    await waitForStorefront(page);
-
-    // Navigate to admin
-    const adminBtn = page.getByLabel("Open admin panel").first();
-    await expect(adminBtn).toBeVisible({ timeout: 5000 });
-    await adminBtn.click();
-
-    // Sign In
-    const signInBtn = page.getByRole("button", { name: /Sign In/i }).first();
-    await expect(signInBtn).toBeVisible({ timeout: 10000 });
-    await signInBtn.click();
-
-    // Enter wrong password
-    const passwordInput = page.getByRole("textbox", { name: /password/i });
-    await expect(passwordInput).toBeVisible({ timeout: 5000 });
-    await passwordInput.fill("wrongpassword");
-
-    // Click Login
-    const loginBtn = page.locator('button:has-text("Login"):not([aria-label])').last();
-    await loginBtn.click();
-
-    // Should show error toast
-    await expect(page.getByText("Invalid password")).toBeVisible({ timeout: 10000 });
+  test("rejects invalid password", async ({ page }) => {
+    await login(page, crypto.randomUUID());
+    await expect(page.getByText("Invalid password")).toBeVisible();
   });
 });
-
 test.describe("Admin Dashboard", () => {
   test.beforeEach(async ({ page }) => {
-    // Log in before each admin test
-    await waitForStorefront(page);
-
-    // Navigate to admin
-    const adminBtn = page.getByLabel("Open admin panel").first();
-    await adminBtn.click();
-
-    // Sign In
-    const signInBtn = page.getByRole("button", { name: /Sign In/i }).first();
-    await expect(signInBtn).toBeVisible({ timeout: 10000 });
-    await signInBtn.click();
-
-    // Enter password
-    const passwordInput = page.getByRole("textbox", { name: /password/i });
-    await expect(passwordInput).toBeVisible({ timeout: 5000 });
-    await passwordInput.fill(ADMIN_PASSWORD);
-
-    // Click Login
-    const loginBtn = page.locator('button:has-text("Login"):not([aria-label])').last();
-    await loginBtn.click();
-
-    // Wait for dashboard to load
-    await expect(page.getByText("Dashboard").first()).toBeVisible({ timeout: 10000 });
+    await login(page);
+    await expect(page.getByText("Dashboard").first()).toBeVisible({
+      timeout: 10000,
+    });
+  });
+  test("opens inventory filters and exports visible products", async ({
+    page,
+  }) => {
+    await page.getByRole("button", { name: /Low stock/ }).click();
+    await expect(page.getByLabel("Inventory filter")).toContainText(
+      "Low stock",
+    );
+    await page.getByLabel("Inventory filter").click();
+    await page.getByRole("option", { name: "All products" }).click();
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Export inventory CSV" }).click();
+    expect((await download).suggestedFilename()).toEqual("inventory.csv");
+  });
+  test("opens pending orders and searches", async ({ page }) => {
+    await page.getByRole("button", { name: /Pending orders/ }).click();
+    await page.getByLabel("Search orders").fill("does-not-exist");
+    await expect(
+      page.getByRole("button", { name: "Export CSV (0)" }),
+    ).toBeDisabled();
   });
 
   test("shows welcome banner and sidebar navigation", async ({ page }) => {
-    await expect(page.getByText(/welcome/i).first()).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText(/welcome/i).first()).toBeVisible({
+      timeout: 5000,
+    });
 
     // Sidebar nav buttons (all in a <nav aria-label="Admin navigation">)
     const sidebar = page.getByRole("navigation", { name: "Admin navigation" });
-    await expect(sidebar.getByRole("button", { name: /^Dashboard$/ })).toBeVisible();
-    await expect(sidebar.getByRole("button", { name: /^Products$/ })).toBeVisible();
-    await expect(sidebar.getByRole("button", { name: /^Categories$/ })).toBeVisible();
-    await expect(sidebar.getByRole("button", { name: /^Orders$/ })).toBeVisible();
-    await expect(sidebar.getByRole("button", { name: /^Settings$/ })).toBeVisible();
+    await expect(
+      sidebar.getByRole("button", { name: /^Dashboard$/ }),
+    ).toBeVisible();
+    await expect(
+      sidebar.getByRole("button", { name: /^Products$/ }),
+    ).toBeVisible();
+    await expect(
+      sidebar.getByRole("button", { name: /^Categories$/ }),
+    ).toBeVisible();
+    await expect(
+      sidebar.getByRole("button", { name: /^Orders$/ }),
+    ).toBeVisible();
+    await expect(
+      sidebar.getByRole("button", { name: /^Settings$/ }),
+    ).toBeVisible();
   });
 
   test("can navigate to products manager", async ({ page }) => {
@@ -249,7 +259,7 @@ test.describe("Admin Dashboard", () => {
     await sidebar.getByRole("button", { name: /^Products$/ }).click();
 
     await expect(
-      page.getByRole("button", { name: /Add Product/i }).first()
+      page.getByRole("button", { name: /Add Product/i }).first(),
     ).toBeVisible({ timeout: 5000 });
   });
 
@@ -257,22 +267,30 @@ test.describe("Admin Dashboard", () => {
     const sidebar = page.getByRole("navigation", { name: "Admin navigation" });
     await sidebar.getByRole("button", { name: /^Categories$/ }).click();
 
-    await expect(page.getByText("Beverages").first()).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText("Beverages").first()).toBeVisible({
+      timeout: 5000,
+    });
   });
 
   test("can navigate to orders manager", async ({ page }) => {
     const sidebar = page.getByRole("navigation", { name: "Admin navigation" });
     await sidebar.getByRole("button", { name: /^Orders$/ }).click();
 
-    await expect(page.getByText("Total").first()).toBeVisible({ timeout: 5000 });
-    await expect(page.getByText("Pending").first()).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText("Total").first()).toBeVisible({
+      timeout: 5000,
+    });
+    await expect(page.getByText("Pending").first()).toBeVisible({
+      timeout: 5000,
+    });
   });
 
   test("can navigate to settings", async ({ page }) => {
     const sidebar = page.getByRole("navigation", { name: "Admin navigation" });
     await sidebar.getByRole("button", { name: /^Settings$/ }).click();
 
-    await expect(page.getByText("Store Identity").first()).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText("Store Identity").first()).toBeVisible({
+      timeout: 5000,
+    });
   });
 });
 
@@ -296,12 +314,16 @@ test.describe("Checkout", () => {
     await page.waitForTimeout(600);
 
     // Click "Proceed to Checkout"
-    const checkoutBtn = page.getByRole("button", { name: /proceed to checkout/i });
+    const checkoutBtn = page.getByRole("button", {
+      name: /proceed to checkout/i,
+    });
     if (await checkoutBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
       await checkoutBtn.click();
     }
 
     // Checkout modal should open
-    await expect(page.getByRole("dialog")).toBeVisible({ timeout: 5000 });
+    await expect(
+      page.getByRole("button", { name: /Place Order/i }),
+    ).toBeVisible({ timeout: 5000 });
   });
 });

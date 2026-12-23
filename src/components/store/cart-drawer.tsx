@@ -1,4 +1,9 @@
 "use client";
+import { useRoute } from "@/lib/navigation";
+import { QuantityInput } from "./quantity-input";
+import { useState } from "react";
+import { toast } from "sonner";
+import { api } from "@/lib/api";
 
 import {
   ShoppingCart,
@@ -18,16 +23,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { useRoute } from "@/lib/navigation";
-import { QuantityInput } from "./quantity-input";
 import { useStore } from "@/lib/store";
 
 type CartDrawerProps = {
   onCheckout: () => void;
 };
 
-const FREE_DELIVERY_THRESHOLD = 499;
-const DELIVERY_FEE = 40;
+import { FREE_DELIVERY_THRESHOLD, totals } from "@/lib/pricing";
 
 function formatPrice(p: number): string {
   return `₹${Number.isInteger(p) ? p : p.toFixed(2)}`;
@@ -35,21 +37,74 @@ function formatPrice(p: number): string {
 
 export function CartDrawer({ onCheckout }: CartDrawerProps) {
   const cart = useStore((s) => s.cart);
-  const cartOpen = useRoute().path === "cart";
+  const cartOpen = useRoute().path==="cart";
   const setCartOpen = useStore((s) => s.setCartOpen);
   const removeFromCart = useStore((s) => s.removeFromCart);
   const updateQuantity = useStore((s) => s.updateQuantity);
   const clearCart = useStore((s) => s.clearCart);
 
-  const subtotal = cart.reduce(
-    (sum, item) => sum + item.price * item.quantity,
-    0
-  );
+  const [checking, setChecking] = useState(false);
+  async function reviewCart() {
+    if (checking || !cart.length) return;
+    setChecking(true);
+    try {
+      const live = new Map((await api.getProducts()).map((p) => [p.id, p]));
+      if (useStore.getState().cart !== cart || location.hash!=="#cart")
+        return;
+      let changed = false;
+      const next = cart.flatMap((item) => {
+        const product = live.get(item.productId);
+        if (
+          !product ||
+          !product.showPrice ||
+          product.stock < product.minimumQuantity ||
+          product.price <= 0
+        ) {
+          changed = true;
+          return [];
+        }
+        const quantity = Math.max(product.minimumQuantity,Math.min(item.quantity, product.stock, 999));
+        if (
+          product.price !== item.price ||
+          product.name !== item.name ||
+          quantity !== item.quantity
+        )
+          changed = true;
+        return [
+          {
+            ...item,
+            name: product.name,
+            price: product.price,
+            maxStock: Math.min(999,product.stock), minimumQuantity:product.minimumQuantity,
+            quantity,
+          },
+        ];
+      });
+      useStore.setState({ cart: next });
+      if (changed) {
+        toast.info("Prices or availability changed. Review your updated cart.");
+        return;
+      }
+      if (next.length > 100) {
+        toast.error(
+          "Please split this order into groups of up to 100 products.",
+        );
+        return;
+      }
+      onCheckout();
+    } catch {
+      toast.error("Could not check stock. Please retry.");
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  const { subtotal, deliveryCharge, total } = totals(cart);
   const itemCount = cart.reduce((sum, item) => sum + item.quantity, 0);
-  const deliveryCharge =
-    subtotal === 0 || subtotal >= FREE_DELIVERY_THRESHOLD ? 0 : DELIVERY_FEE;
-  const total = subtotal + deliveryCharge;
-  const remainingForFreeDelivery = Math.max(0, FREE_DELIVERY_THRESHOLD - subtotal);
+  const remainingForFreeDelivery = Math.max(
+    0,
+    FREE_DELIVERY_THRESHOLD - subtotal,
+  );
 
   return (
     <Sheet open={cartOpen} onOpenChange={setCartOpen}>
@@ -57,7 +112,7 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
         side="right"
         className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
       >
-        <SheetHeader className="border-b p-4 pr-11">
+        <SheetHeader className="border-b p-4">
           <div className="flex items-center justify-between">
             <SheetTitle className="flex items-center gap-2 text-lg font-bold">
               <ShoppingCart className="size-5 text-[var(--brand-blue)]" />
@@ -184,24 +239,20 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
                         </button>
                       </div>
 
-                      <p className="text-xs text-muted-foreground">
-                        {item.maxStock ? `Min ${item.minimumQuantity} · Max ${item.maxStock}` : "Unavailable · remove to continue"}
-                      </p>
-                      <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+                      <div className="mt-1 flex items-center justify-between gap-2">
                         <div className="flex items-center gap-0.5 rounded-lg border">
                           <button
                             onClick={() =>
                               updateQuantity(item.productId, item.quantity - 1)
                             }
-                            disabled={item.quantity <= item.minimumQuantity || !item.maxStock}
+                            disabled={item.quantity <= item.minimumQuantity}
                             className="flex size-7 items-center justify-center rounded-l-lg transition-colors hover:bg-accent disabled:opacity-50"
-                            aria-label="Decrease quantity"
+                            aria-label="Decrease quantity" title={"Minimum "+item.minimumQuantity}
                           >
                             <Minus className="size-3.5" />
                           </button>
-                          <QuantityInput name={item.name} min={item.minimumQuantity}
-                            max={item.maxStock} value={item.quantity}
-                            onChange={(qty) => updateQuantity(item.productId, qty)} />
+                          <QuantityInput name={item.name} min={item.minimumQuantity} max={item.maxStock} value={item.quantity}
+                            onChange={(qty)=>updateQuantity(item.productId,qty)}/>
                           <button
                             onClick={() =>
                               updateQuantity(item.productId, item.quantity + 1)
@@ -254,12 +305,12 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
               </div>
 
               <Button
-                disabled={cart.some(item => item.maxStock < item.quantity)}
-                onClick={onCheckout}
+                onClick={reviewCart}
+                disabled={checking}
                 className="mt-4 h-12 w-full gap-2 text-base font-semibold text-white shadow-md transition-transform hover:scale-[1.01]"
                 style={{ backgroundColor: "var(--brand-orange)" }}
               >
-                Proceed to Checkout
+                {checking ? "Checking availability…" : "Proceed to Checkout"}
                 <ArrowRight className="size-5" />
               </Button>
               <Button

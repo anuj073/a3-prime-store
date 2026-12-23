@@ -1,10 +1,9 @@
-import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
-
-// Seed route - initializes store settings, categories, and demo products
-export async function POST(_req: NextRequest) {
-  if (process.env.NODE_ENV === "production")
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
+import { PrismaClient } from "@prisma/client";
+if (process.env.NODE_ENV === "production" || !["localhost", "127.0.0.1"].includes(new URL(process.env.DATABASE_URL).hostname)) {
+  throw new Error("Demo seeding requires a local development database.");
+}
+const db = new PrismaClient();
+try {
   // Settings
   await db.storeSettings.upsert({
     where: { id: "singleton" },
@@ -25,7 +24,7 @@ export async function POST(_req: NextRequest) {
   for (const c of categories) {
     await db.category.upsert({
       where: { name: c.name },
-      update: { icon: c.icon, description: c.description },
+      update: {},
       create: c,
     });
   }
@@ -54,20 +53,17 @@ export async function POST(_req: NextRequest) {
       { name: "Harpic Toilet Cleaner 1L", description: "Kills 99.9% germs and removes stains.", price: 99, originalPrice: 110, category: "Home Care", unit: "bottle", brand: "Harpic", stock: 40, rating: 4.5 },
     ];
 
-    for (const [index, p] of demo.entries()) {
+    for (const p of demo) {
       await db.product.create({
         data: {
           ...p,
-          position: index + 1,
           images: JSON.stringify([]),
         },
       });
     }
   }
 
-  return NextResponse.json({
-    success: true,
-
-    message: "Store seeded successfully",
-  });
+  console.log("Demo store ready");
+} finally {
+  await db.$disconnect();
 }

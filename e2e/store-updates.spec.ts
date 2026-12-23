@@ -10,6 +10,7 @@ const product = {
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (path === "/api/account") return route.fulfill({ json: {customer:null, orders:[]} });
     if (path === "/api/auth") return route.fulfill({ json: { authenticated: true } });
     if (path === "/api/products") return route.fulfill({ json: [product] });
     if (path === "/api/settings") return route.fulfill({ json: { storeName: "A3 Prime Store" } });
@@ -41,7 +42,7 @@ test("Back restores the cart with bounded manual quantities and opens the previo
 
 test("admin editor fits a phone and restores the products list on Back", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
-  await page.goto("/#admin/products");
+  await page.goto("/admin#admin/products");
   await page.getByRole("button", { name: "Edit position for Sample refill" }).click();
   await expect(page.getByLabel("Display position")).toHaveValue("1");
   await expect(page.getByLabel("Minimum quantity")).toHaveValue("3");
@@ -87,3 +88,26 @@ for (const width of [360, 768, 1588]) {
     await expect(page.locator("#products-section")).toBeInViewport();
   });
 }
+
+test("order deletion requires confirmation", async ({ page }) => {
+  let deletes = 0;
+  await page.route("**/api/orders", route => route.fulfill({json: [{
+    id:"sample-order", orderNumber:"LOCAL-100", createdAt:"2026-01-01T00:00:00Z", status:"pending",
+    customerName:"Sample", customerPhone:"9000000000", customerAddress:"Local test address", items:[],
+    subtotal:100, deliveryCharge:40, total:140
+  }]}));
+  await page.route("**/api/orders/sample-order", route => {
+    if (route.request().method()==="DELETE") deletes++;
+    return route.fulfill({json:{success:true}});
+  });
+  await page.goto("/admin#admin/orders/detail/sample-order");
+  const button=page.getByRole("button",{name:"Delete order"});
+  page.once("dialog", dialog=>dialog.dismiss());
+  await button.click();
+  await expect(button).toBeVisible();
+  expect(deletes).toBe(0);
+  page.once("dialog", dialog=>dialog.accept());
+  await button.click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(deletes).toBe(1);
+});

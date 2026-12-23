@@ -1,5 +1,4 @@
 "use client";
-
 import { useAdminDialog } from "@/lib/navigation";
 
 import { useEffect, useState, useCallback } from "react";
@@ -27,6 +26,7 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+
 import {
   AlertDialog,
   AlertDialogAction,
@@ -66,6 +66,10 @@ const ICON_SUGGESTIONS = [
   "IceCreamBowl",
 ];
 
+type CategoryManagerProps = {
+  token: string;
+};
+
 type FormState = {
   name: string;
   description: string;
@@ -84,20 +88,21 @@ function emptyForm(): FormState {
   };
 }
 
-export function CategoryManager() {
+export function CategoryManager({ token }: CategoryManagerProps) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
-  const [editId, setFormOpen] = useAdminDialog("edit");
-  const editing = categories.find((item) => item.id === editId) ?? null;
-  const formOpen = editId === "new" || !!editing;
+  const [editId,setFormOpen]=useAdminDialog("edit");
+  const editing=categories.find(p=>p.id===editId)??null;
+  const formOpen=editId==="new"||!!editing;
   const [form, setForm] = useState<FormState>(emptyForm());
   const [saving, setSaving] = useState(false);
   const [deleteId, setDeleteId] = useAdminDialog("delete");
   const [deleting, setDeleting] = useState(false);
 
   const load = useCallback(async () => {
+    setLoading(true);
     try {
-      const cs = await api.getCategories();
+      const cs = await api.getCategories(token);
       setCategories(cs);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to load categories";
@@ -105,11 +110,11 @@ export function CategoryManager() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [token]);
 
   useEffect(() => {
-    const frame = requestAnimationFrame(() => void load());
-    return () => cancelAnimationFrame(frame);
+    const timer = window.setTimeout(load, 0);
+    return () => window.clearTimeout(timer);
   }, [load]);
 
   // React 19 "adjust state during render" pattern for syncing form
@@ -158,10 +163,10 @@ export function CategoryManager() {
     setSaving(true);
     try {
       if (editing) {
-        await api.updateCategory(editing.id, payload);
+        await api.updateCategory(editing.id, payload, token);
         toast.success("Category updated", { description: payload.name });
       } else {
-        await api.createCategory(payload);
+        await api.createCategory(payload, token);
         toast.success("Category created", { description: payload.name });
       }
       setFormOpen(false);
@@ -178,7 +183,7 @@ export function CategoryManager() {
     if (!deleteId) return;
     setDeleting(true);
     try {
-      await api.deleteCategory(deleteId);
+      await api.deleteCategory(deleteId, token);
       toast.success("Category deleted");
       setDeleteId(null);
       await load();
@@ -420,6 +425,7 @@ export function CategoryManager() {
                   onChange={(urls) =>
                     setForm((f) => ({ ...f, imageUrl: urls }))
                   }
+                  token={token}
                   max={1}
                 />
               </div>

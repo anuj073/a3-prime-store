@@ -10,8 +10,10 @@ const NO_CACHE = {
   Expires: "0",
 };
 
-export async function GET() {
+export async function GET(req:NextRequest) {
+  const admin=req.headers.has("x-admin-token") && await verifyAdmin(req);
   const categories = await db.category.findMany({
+    where: admin?{}:{active:true},
     orderBy: { name: "asc" },
   });
   return NextResponse.json(categories, { headers: NO_CACHE });

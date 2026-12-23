@@ -1,47 +1,59 @@
-import { createHash, randomBytes } from "node:crypto";
-import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
+import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { NextResponse } from "next/server";
+import { db } from "./db";
 
-export const cookieName = "a3-session";
-const lifetime = 30 * 24 * 60 * 60;
-const digest = (value: string) => createHash("sha256").update(value).digest("hex");
-
-export function sessionId(req: NextRequest) {
-  const token = req.cookies.get(cookieName)?.value;
-  return token ? digest(token) : undefined;
+function derive(password: string, salt: string) {
+  return new Promise<Buffer>((resolve, reject) => {
+    scrypt(
+      password,
+      salt,
+      64,
+      { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 },
+      (err, key) => (err ? reject(err) : resolve(key)),
+    );
+  });
 }
 
-export async function verifyAdmin(req: NextRequest) {
-  const id = sessionId(req);
-  if (!id) return false;
-  const session = await db.adminSession.findUnique({ where: { id } });
+export async function hashPassword(password: string) {
+  const salt = randomBytes(16).toString("hex");
+  return salt + ":" + (await derive(password, salt)).toString("hex");
+}
+
+export async function matches(password: string, encoded: string) {
+  const [salt, key] = encoded.split(":");
+  return (
+    !!key &&
+    key.length === 128 &&
+    timingSafeEqual(Buffer.from(key, "hex"), await derive(password, salt))
+  );
+}
+
+export function digest(token: string) {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+export const adminCookie = "a3_admin";
+export const lifetime = 30 * 86400;
+export function sessionId(req: Request) {
+  const token = req.headers.get("cookie")?.split(";").map(c => c.trim())
+    .find(c => c.startsWith(adminCookie+"="))?.slice(adminCookie.length+1);
+  return token && /^[a-f0-9]{64}$/.test(token) ? digest(token) : undefined;
+}
+
+export async function verifyAdmin(req: Request) {
+  if(req.headers.get("sec-fetch-site") === "cross-site") return false;
+  if (req.method !== "GET" && req.headers.get("x-admin-token") !== "session") return false;
+  const token = sessionId(req);
+  if (!token) return false;
+  const session = await db.adminSession.findUnique({
+    where: { digest: token },
+  });
   return !!session && session.expiresAt > new Date();
 }
 
-export async function signIn(req: NextRequest, response: NextResponse) {
-  const token = randomBytes(32).toString("base64url");
-  const previous = sessionId(req);
-  await db.$transaction([
-    db.adminSession.deleteMany({
-      where: { OR: [{ expiresAt: { lte: new Date() } }, ...(previous ? [{ id: previous }] : [])] },
-    }),
-    db.adminSession.create({
-      data: {
-        id: digest(token),
-        expiresAt: new Date(Date.now() + lifetime * 1000),
-      },
-    }),
-  ]);
-  response.cookies.set(cookieName, token, {
-    httpOnly: true,
-    sameSite: "lax",
-    path: "/",
-    maxAge: lifetime,
-    secure: process.env.NODE_ENV === "production" || req.nextUrl.protocol === "https:",
-  });
-  return response;
-}
-
 export function adminErrorResponse() {
-  return NextResponse.json({ error: "Sign in again to continue" }, { status: 401 });
+  return NextResponse.json(
+    { error: "Sign in again to continue" },
+    { status: 401 },
+  );
 }

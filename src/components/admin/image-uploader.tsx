@@ -10,12 +10,14 @@ import { ProductImage } from "@/components/store/product-image";
 type ImageUploaderProps = {
   value: string[];
   onChange: (urls: string[]) => void;
+  token: string;
   max?: number;
 };
 
 export function ImageUploader({
   value,
   onChange,
+  token,
   max = 6,
 }: ImageUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -40,7 +42,8 @@ export function ImageUploader({
     await Promise.all(
       toUpload.map(async (file) => {
         try {
-          const { url } = await api.uploadImage(file);
+          if(file.size>4*1024*1024) throw new Error("Choose an image under 4 MB.");
+          const { url } = await api.uploadImage(file, token);
           newUrls.push(url);
         } catch {
           failed++;
@@ -168,7 +171,7 @@ export function ImageUploader({
                   Click or drop images here
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  {value.length}/{max} added · PNG, JPG, WebP up to 8MB each
+                  {value.length}/{max} added · PNG, JPG, WebP up to 4MB each
                 </p>
               </div>
             </>

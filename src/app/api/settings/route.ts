@@ -1,77 +1,66 @@
-import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { db } from "@/lib/db";
-import { verifyAdmin, adminErrorResponse, sessionId } from "@/lib/auth";
+import { verifyAdmin, adminErrorResponse, hashPassword } from "@/lib/auth";
 
-export const dynamic = "force-dynamic";
+const optional = z.string().trim().max(500).nullish();
+const image = z
+  .string()
+  .max(2000)
+  .regex(/^(https:\/\/|\/(?!\/))/)
+  .nullish();
+const fields = z
+  .object({
+    storeName: z.string().trim().min(1).max(100),
+    tagline: z.string().max(200),
+    ownerName: z.string().max(100),
+    address: z.string().max(500),
+    phone: z.string().max(24),
+    email: optional,
+    logoUrl: image,
+    heroTitle: z.string().max(200),
+    heroSubtitle: z.string().max(500),
+    heroImageUrl: image,
+    announcement: optional,
+    whatsapp: optional,
+    instagram: optional,
+    facebook: optional,
+    freeShipMsg: z.string().max(500),
+    adminPassword: z.string().trim().min(12).max(128),
+  })
+  .partial();
 
-const NO_CACHE = {
-  "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
-  Pragma: "no-cache",
-  Expires: "0",
-};
-
-// Public: returns store settings (minus admin password)
 export async function GET() {
-  let settings = await db.storeSettings.findUnique({
+  const settings = await db.storeSettings.upsert({
     where: { id: "singleton" },
+    create: { id: "singleton" },
+    update: {},
+    omit: { adminHash: true, adminSetupId: true },
   });
-  if (!settings) {
-    settings = await db.storeSettings.create({
-      data: { id: "singleton" },
-    });
-  }
-  const { adminPassword, ...publicSettings } = settings;
-  return NextResponse.json(publicSettings, { headers: NO_CACHE });
+  return Response.json(settings, { headers: { "Cache-Control": "no-store" } });
 }
 
-// Admin: update store settings
-export async function PUT(req: NextRequest) {
+export async function PUT(req: Request) {
   if (!(await verifyAdmin(req))) return adminErrorResponse();
-  const body = await req.json();
-
-  let settings = await db.storeSettings.findUnique({
-    where: { id: "singleton" },
-  });
-  if (!settings) {
-    settings = await db.storeSettings.create({ data: { id: "singleton" } });
-  }
-
-  const [updated] = await db.$transaction([
-    db.storeSettings.update({
-      where: { id: "singleton" },
-      data: {
-        storeName: body.storeName ?? settings.storeName,
-        tagline: body.tagline ?? settings.tagline,
-        ownerName: body.ownerName ?? settings.ownerName,
-        address: body.address ?? settings.address,
-        phone: body.phone ?? settings.phone,
-        email: body.email !== undefined ? body.email || null : settings.email,
-        logoUrl: body.logoUrl !== undefined ? body.logoUrl || null : settings.logoUrl,
-        heroTitle: body.heroTitle ?? settings.heroTitle,
-        heroSubtitle: body.heroSubtitle ?? settings.heroSubtitle,
-        heroImageUrl:
-          body.heroImageUrl !== undefined ? body.heroImageUrl || null : settings.heroImageUrl,
-        announcement:
-          body.announcement !== undefined ? body.announcement || null : settings.announcement,
-        adminPassword: body.adminPassword ? String(body.adminPassword) : settings.adminPassword,
-        whatsapp: body.whatsapp !== undefined ? body.whatsapp || null : settings.whatsapp,
-        instagram: body.instagram !== undefined ? body.instagram || null : settings.instagram,
-        facebook: body.facebook !== undefined ? body.facebook || null : settings.facebook,
-        freeShipMsg: body.freeShipMsg ?? settings.freeShipMsg,
+  const result = fields.safeParse(await req.json().catch(() => null));
+  if (!result.success)
+    return Response.json(
+      {
+        error: "Check your settings. New passwords require 12–128 characters.",
       },
-    }),
-    ...(body.adminPassword
-      ? [
-          db.adminSession.deleteMany({
-            where: { id: { not: sessionId(req) } },
-          }),
-        ]
-      : []),
-  ] as const);
-
-  const { adminPassword, ...publicSettings } = updated;
-  return NextResponse.json({
-    ...publicSettings,
-    passwordUpdated: !!body.adminPassword,
+      { status: 400 },
+    );
+  const { adminPassword, ...data } = result.data;
+  const adminHash = adminPassword
+    ? await hashPassword(adminPassword)
+    : undefined;
+  const settings = await db.$transaction(async (tx) => {
+    const updated = await tx.storeSettings.update({
+      where: { id: "singleton" },
+      data: { ...data, adminHash },
+      omit: { adminHash: true, adminSetupId: true },
+    });
+    if (adminHash) await tx.adminSession.deleteMany();
+    return updated;
   });
+  return Response.json({ ...settings, passwordUpdated: !!adminHash });
 }

@@ -104,7 +104,7 @@ export function ProductModal({
         price: product.price,
         imageUrl: activeImage || undefined,
         unit: product.unit || undefined,
-        maxStock: product.stock,
+        maxStock: Math.min(999,product.stock),
         minimumQuantity: product.minimumQuantity,
       },
       qty
@@ -123,7 +123,7 @@ export function ProductModal({
         price: product.price,
         imageUrl: activeImage || undefined,
         unit: product.unit || undefined,
-        maxStock: product.stock,
+        maxStock: Math.min(999,product.stock),
         minimumQuantity: product.minimumQuantity,
       },
       qty
@@ -328,12 +328,12 @@ export function ProductModal({
                     <Minus className="size-4" />
                   </button>
                   <QuantityInput name={product.name} min={product.minimumQuantity}
-                    max={product.stock} value={qty} onChange={setQty} />
+                    max={Math.min(999,product.stock)} value={qty} onChange={setQty} />
                   <button
                     onClick={() =>
-                      setQty((q) => Math.min(product.stock, q + 1))
+                      setQty((q) => Math.min(999, product.stock, q + 1))
                     }
-                    disabled={outOfStock || qty >= product.stock}
+                    disabled={outOfStock || qty >= Math.min(999,product.stock)}
                     className="flex size-9 items-center justify-center rounded-r-lg text-foreground transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
                     aria-label="Increase quantity"
                   >
@@ -342,7 +342,7 @@ export function ProductModal({
                 </div>
                 {!outOfStock && (
                   <span className="text-xs text-muted-foreground">
-                    Min {product.minimumQuantity} · Max {product.stock}
+                    Min {product.minimumQuantity} · Max {Math.min(999,product.stock)}
                   </span>
                 )}
               </div>

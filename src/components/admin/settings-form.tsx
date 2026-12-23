@@ -1,4 +1,5 @@
 "use client";
+import { useStore } from "@/lib/store";
 
 import { useEffect, useState, useCallback } from "react";
 import {
@@ -15,12 +16,22 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ImageUploader } from "./image-uploader";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
 import type { StoreSettings } from "@/lib/types";
+
+type SettingsFormProps = {
+  token: string;
+};
 
 type FormState = {
   storeName: string;
@@ -83,17 +94,19 @@ function emptyForm(): FormState {
   };
 }
 
-export function SettingsForm() {
+export function SettingsForm({ token }: SettingsFormProps) {
   const [form, setForm] = useState<FormState>(emptyForm());
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
+    setLoading(true);
     try {
       const s = await api.getSettings();
       setForm(fromSettings(s));
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Failed to load settings";
+      const msg =
+        err instanceof Error ? err.message : "Failed to load settings";
       toast.error("Load failed", { description: msg });
     } finally {
       setLoading(false);
@@ -101,8 +114,8 @@ export function SettingsForm() {
   }, []);
 
   useEffect(() => {
-    const frame = requestAnimationFrame(() => void load());
-    return () => cancelAnimationFrame(frame);
+    const timer = window.setTimeout(load, 0);
+    return () => window.clearTimeout(timer);
   }, [load]);
 
   const update = <K extends keyof FormState>(key: K, val: FormState[K]) => {
@@ -138,17 +151,22 @@ export function SettingsForm() {
 
     setSaving(true);
     try {
-      await api.updateSettings(payload);
+      await api.updateSettings(payload, token);
       toast.success("Settings saved", {
         description: payload.adminPassword
           ? "Store settings and admin password updated."
           : "Your store settings have been updated.",
       });
+      if (payload.adminPassword) {
+        useStore.getState().logoutAdmin();
+        return;
+      }
       // Clear password field after save
       setForm((f) => ({ ...f, adminPassword: "" }));
       await load();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Failed to save settings";
+      const msg =
+        err instanceof Error ? err.message : "Failed to save settings";
       toast.error("Save failed", { description: msg });
     } finally {
       setSaving(false);
@@ -251,6 +269,7 @@ export function SettingsForm() {
               <ImageUploader
                 value={form.logoUrl}
                 onChange={(urls) => update("logoUrl", urls)}
+                token={token}
                 max={1}
               />
             </Field>
@@ -335,14 +354,11 @@ export function SettingsForm() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Home
-                className="size-5"
-                style={{ color: "var(--brand-blue)" }}
-              />
+              <Home className="size-5" style={{ color: "var(--brand-blue)" }} />
               Homepage Hero
             </CardTitle>
             <CardDescription>
-              The Canva animation appears first. Your headline and shopping buttons sit below it.
+              The first thing customers see on your homepage.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
@@ -363,14 +379,18 @@ export function SettingsForm() {
                 placeholder="Everything your home needs, delivered with care."
               />
             </Field>
-            <Field label="Optional banner photo" hint="Customers can select View photo below the animation to see the full image.">
+            <Field label="Optional banner photo" hint="Shown when visitors select the photo instead of the Canva animation.">
               <ImageUploader
                 value={form.heroImageUrl}
                 onChange={(urls) => update("heroImageUrl", urls)}
+                token={token}
                 max={1}
               />
             </Field>
-            <Field label="Announcement" hint="Shown below the animation, just above the headline.">
+            <Field
+              label="Announcement"
+              hint="Shown as a small banner above the hero."
+            >
               <Input
                 value={form.announcement}
                 onChange={(e) => update("announcement", e.target.value)}
@@ -399,9 +419,7 @@ export function SettingsForm() {
               />
               Security
             </CardTitle>
-            <CardDescription>
-              Change your admin login password.
-            </CardDescription>
+            <CardDescription>Change your admin login password.</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             <Field
@@ -421,13 +439,13 @@ export function SettingsForm() {
               <ImageIcon className="mt-0.5 size-4 shrink-0 text-amber-600" />
               <p className="text-amber-800 dark:text-amber-300">
                 After changing the password, you will need to log in again on
-                other devices using the new password.
+                all devices using the new password.
               </p>
             </div>
             <div className="flex items-start gap-2 rounded-lg border bg-emerald-50 p-3 text-sm dark:bg-emerald-950/30">
               <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
               <p className="text-emerald-800 dark:text-emerald-300">
-                Tip: use a strong password with at least 8 characters mixing
+                Tip: use a strong password with at least 12 characters mixing
                 letters and numbers.
               </p>
             </div>

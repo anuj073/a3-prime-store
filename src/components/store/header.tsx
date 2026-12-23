@@ -1,9 +1,10 @@
 "use client";
-
-import { PushButton } from "@/components/push-button";
-import { useEffect, useState } from "react";
-import { Search, ShoppingCart, Shield, Moon, Sun, Menu, X } from "lucide-react";
 import { back, navigate, useRoute } from "@/lib/navigation";
+import { CustomerAccount } from "./customer-account";
+import { Notifications } from "@/components/notifications";
+
+import { useEffect, useState } from "react";
+import { Search, ShoppingCart, Moon, Sun, Menu, X } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,21 +18,21 @@ type StoreHeaderProps = {
   settings: StoreSettings | null;
   onSearchChange: (q: string) => void;
   searchValue: string;
+  onProduct: (id: string) => void;
 };
 
 export function StoreHeader({
   settings,
   onSearchChange,
   searchValue,
+  onProduct,
 }: StoreHeaderProps) {
   const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
-  const { path } = useRoute();
-  const mobileSearchOpen = path === "search";
+  const {path, filters}=useRoute(); const mobileSearchOpen=path==="search";
 
   const cart = useStore((s) => s.cart);
   const setCartOpen = useStore((s) => s.setCartOpen);
-  const setView = useStore((s) => s.setView);
 
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
@@ -82,12 +83,13 @@ export function StoreHeader({
 
         {/* Right: Actions */}
         <div className="flex shrink-0 items-center gap-0 sm:gap-2">
-          <PushButton topic="products" />
+          <CustomerAccount />
+          <Notifications onProduct={onProduct} />
           <Button
             variant="ghost"
             size="icon"
             onClick={toggleTheme}
-            className="size-10"
+            className="hidden min-[385px]:inline-flex size-10"
             aria-label="Toggle theme"
           >
             {mounted &&
@@ -101,7 +103,7 @@ export function StoreHeader({
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => { if (mobileSearchOpen) back(); else navigate("search"); }}
+            onClick={() => mobileSearchOpen ? back() : navigate("search",false,filters)}
             className="size-10 md:hidden"
             aria-label="Toggle search"
           >
@@ -110,26 +112,6 @@ export function StoreHeader({
             ) : (
               <Search className="size-5" />
             )}
-          </Button>
-
-          <Button
-            variant="ghost"
-            onClick={() => setView("admin")}
-            className="hidden h-10 gap-2 px-3 sm:flex"
-            aria-label="Open admin panel"
-          >
-            <Shield className="size-4" />
-            <span className="text-sm">Admin</span>
-          </Button>
-
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setView("admin")}
-            className="size-10 sm:hidden"
-            aria-label="Open admin panel"
-          >
-            <Shield className="size-5" />
           </Button>
 
           <Button
@@ -156,7 +138,7 @@ export function StoreHeader({
       <div
         className={cn(
           "overflow-hidden border-t bg-background/95 backdrop-blur-md transition-all md:hidden",
-          mobileSearchOpen ? "max-h-20 py-3" : "max-h-0"
+          mobileSearchOpen ? "max-h-20 py-3" : "max-h-0",
         )}
       >
         <div className="mx-auto max-w-7xl px-3">

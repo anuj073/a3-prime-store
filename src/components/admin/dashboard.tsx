@@ -4,6 +4,8 @@ import { useEffect, useState, useCallback } from "react";
 import {
   Package,
   Tags,
+  Plus,
+  RefreshCw,
   ShoppingCart,
   IndianRupee,
   TrendingUp,
@@ -11,7 +13,13 @@ import {
   Star,
   ArrowRight,
 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -20,6 +28,7 @@ import { api } from "@/lib/api";
 import type { Product, Category, Order } from "@/lib/types";
 
 type DashboardProps = {
+  token: string;
   onNavigate?: (section: string) => void;
 };
 
@@ -38,44 +47,6 @@ function formatDate(iso: string): string {
   } catch {
     return iso;
   }
-}
-
-function StatCard({
-  icon: Icon,
-  label,
-  value,
-  accent,
-  delay,
-}: {
-  icon: typeof Package;
-  label: string;
-  value: string | number;
-  accent: string;
-  delay: number;
-}) {
-  return (
-    <Card
-      className="card-lift gap-0 overflow-hidden p-5"
-      style={{ animationDelay: `${delay}ms` }}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            {label}
-          </span>
-          <span className="text-2xl font-bold text-foreground sm:text-3xl">
-            {value}
-          </span>
-        </div>
-        <div
-          className="flex size-12 shrink-0 items-center justify-center rounded-xl text-white shadow-sm"
-          style={{ backgroundColor: accent }}
-        >
-          <Icon className="size-6" />
-        </div>
-      </div>
-    </Card>
-  );
 }
 
 function StatusBadge({ status }: { status: string }) {
@@ -97,10 +68,7 @@ function StatusBadge({ status }: { status: string }) {
     );
   if (s === "cancelled")
     return (
-      <Badge
-        variant="destructive"
-        className="text-[10px] uppercase"
-      >
+      <Badge variant="destructive" className="text-[10px] uppercase">
         Cancelled
       </Badge>
     );
@@ -117,7 +85,8 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
-export function Dashboard({ onNavigate }: DashboardProps) {
+export function Dashboard({ token, onNavigate }: DashboardProps) {
+  const [today, setToday] = useState(() => new Date());
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
@@ -125,27 +94,30 @@ export function Dashboard({ onNavigate }: DashboardProps) {
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
     try {
       const [ps, cats, os] = await Promise.all([
-        api.getProducts({ admin: true }),
-        api.getCategories(),
-        api.getOrders(),
+        api.getProducts({ admin: true }, token),
+        api.getCategories(token),
+        api.getOrders(token),
       ]);
-      setError(null);
+      setToday(new Date());
       setProducts(ps);
       setCategories(cats);
       setOrders([...os].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Failed to load dashboard";
+      const msg =
+        err instanceof Error ? err.message : "Failed to load dashboard";
       setError(msg);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [token]);
 
   useEffect(() => {
-    const frame = requestAnimationFrame(() => void load());
-    return () => cancelAnimationFrame(frame);
+    const timer = window.setTimeout(load, 0);
+    return () => window.clearTimeout(timer);
   }, [load]);
 
   // Stats
@@ -153,11 +125,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
   const totalCategories = categories.length;
   const totalOrders = orders.length;
   const revenue = orders
-    .filter(
-      (o) =>
-        o.status?.toLowerCase() !== "cancelled" &&
-        o.status?.toLowerCase() !== "pending"
-    )
+    .filter((o) => o.status === "delivered")
     .reduce((sum, o) => sum + (o.total || 0), 0);
 
   // Low stock
@@ -171,111 +139,202 @@ export function Dashboard({ onNavigate }: DashboardProps) {
   // Featured
   const featured = products.filter((p) => p.featured);
 
+  const pending = orders.filter((o) => o.status === "pending").length;
+  const soldOut = products.filter((p) => p.stock === 0).length;
+  const zone = "Asia/Kolkata";
+  const day = new Intl.DateTimeFormat("en-CA", {
+    timeZone: zone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  const counts = new Map<string, number>();
+  for (const o of orders) {
+    const key = day.format(new Date(o.createdAt));
+    counts.set(key, 1 + (counts.get(key) ?? 0));
+  }
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const date = new Date(today.getTime() - (6 - i) * 86400000);
+    return {
+      label: date.toLocaleDateString("en-IN", {
+        weekday: "short",
+        timeZone: zone,
+      }),
+      count: counts.get(day.format(date)) ?? 0,
+    };
+  });
+  const maximum = Math.max(1, ...week.map((d) => d.count));
+  const stats = [
+    {
+      label: "Revenue",
+      value: formatPrice(revenue),
+      hint: "Delivered orders",
+      icon: IndianRupee,
+      style: "bg-emerald-100 text-emerald-800",
+      target: "orders/delivered",
+    },
+    {
+      label: "Orders",
+      value: totalOrders,
+      hint: pending + " pending",
+      icon: ShoppingCart,
+      style: "bg-blue-100 text-blue-800",
+      target: "orders",
+    },
+    {
+      label: "Products",
+      value: totalProducts,
+      hint: featured.length + " featured",
+      icon: Package,
+      style: "bg-violet-100 text-violet-800",
+      target: "products",
+    },
+    {
+      label: "Categories",
+      value: totalCategories,
+      hint: "Manage categories",
+      icon: Tags,
+      style: "bg-orange-100 text-orange-800",
+      target: "categories",
+    },
+  ];
+  if (error)
+    return (
+      <Card className="items-center p-6">
+        <p role="alert">{error}</p>
+        <Button onClick={load}>Try again</Button>
+      </Card>
+    );
   return (
-    <div className="flex flex-col gap-5">
-      {/* Welcome banner */}
-      <div
-        className="relative overflow-hidden rounded-2xl p-6 text-primary-foreground shadow-lg sm:p-8"
-        style={{
-          background:
-            "linear-gradient(135deg, var(--brand-blue) 0%, oklch(0.4 0.16 268) 60%, oklch(0.5 0.18 260) 100%)",
-        }}
-      >
-        <div
-          className="absolute -right-12 -top-12 size-48 rounded-full opacity-20"
-          style={{ backgroundColor: "var(--brand-orange)" }}
-          aria-hidden="true"
-        />
-        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-sm font-medium text-primary-foreground/80">
-              Welcome back, Admin!
-            </p>
-            <h2 className="mt-1 text-2xl font-bold sm:text-3xl">
-              Here&apos;s what&apos;s happening at{" "}
-              <span style={{ color: "var(--brand-orange)" }}>A3 Prime Store</span>{" "}
-              today.
-            </h2>
-            <p className="mt-2 max-w-xl text-sm text-primary-foreground/80">
-              Manage products, fulfill orders, and customize your storefront —
-              all from one place.
-            </p>
-          </div>
-          <div className="flex shrink-0 gap-2">
-            <Button
-              onClick={() => onNavigate?.("products")}
-              variant="secondary"
-              className="gap-2 bg-primary-foreground/15 text-primary-foreground hover:bg-primary-foreground/25"
-            >
-              <Package className="size-4" />
-              Manage Products
-            </Button>
-            <Button
-              onClick={() => onNavigate?.("orders")}
-              className="gap-2 text-white shadow-sm"
-              style={{ backgroundColor: "var(--brand-orange)" }}
-            >
-              <ShoppingCart className="size-4" />
-              View Orders
-            </Button>
-          </div>
+    <div className="mx-auto flex max-w-[1500px] flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <p className="mb-1 text-sm text-muted-foreground">
+            Welcome back ·{" "}
+            {today.toLocaleDateString("en-IN", {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+              timeZone: zone,
+            })}
+          </p>
+          <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
+            Store overview
+          </h2>
+        </div>
+        <div className="flex gap-2">
+          <Button disabled={loading} variant="outline" onClick={load}>
+            <RefreshCw className={loading ? "animate-spin" : ""} />
+            Refresh
+          </Button>
+          <Button
+            className="bg-blue-700 text-white hover:bg-blue-800"
+            onClick={() => onNavigate?.("products/new")}
+          >
+            <Plus />
+            Add product
+          </Button>
         </div>
       </div>
-
-      {error && (
-        <Card className="border-destructive/30 p-4">
-          <p className="text-sm text-destructive">{error}</p>
-        </Card>
-      )}
-
-      {/* Stat cards */}
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        {loading ? (
-          Array.from({ length: 4 }).map((_, i) => (
-            <Card key={`sk-${i}`} className="p-5">
-              <div className="flex items-start justify-between">
-                <div className="flex flex-col gap-2">
-                  <Skeleton className="h-3 w-20" />
-                  <Skeleton className="h-8 w-24" />
-                </div>
-                <Skeleton className="size-12 rounded-xl" />
-              </div>
-            </Card>
-          ))
-        ) : (
-          <>
-            <StatCard
-              icon={Package}
-              label="Total Products"
-              value={totalProducts}
-              accent="var(--brand-blue)"
-              delay={0}
-            />
-            <StatCard
-              icon={Tags}
-              label="Categories"
-              value={totalCategories}
-              accent="oklch(0.55 0.14 200)"
-              delay={60}
-            />
-            <StatCard
-              icon={ShoppingCart}
-              label="Total Orders"
-              value={totalOrders}
-              accent="oklch(0.6 0.13 150)"
-              delay={120}
-            />
-            <StatCard
-              icon={IndianRupee}
-              label="Revenue"
-              value={formatPrice(revenue)}
-              accent="var(--brand-orange)"
-              delay={180}
-            />
-          </>
-        )}
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {stats.map(({ icon: Icon, label, value, hint, style, target }) => (
+          <button
+            key={label}
+            onClick={() => onNavigate?.(target)}
+            className="rounded-2xl border bg-card p-4 text-left shadow-xs transition-colors hover:border-blue-400 sm:p-5"
+          >
+            <span className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+              <span
+                className={
+                  "grid size-8 shrink-0 place-items-center rounded-xl " + style
+                }
+              >
+                <Icon size={17} />
+              </span>
+              {label}
+            </span>
+            <span className="mt-3 block break-words text-xl font-bold tracking-tight tabular-nums sm:text-2xl">
+              {loading ? "…" : value}
+            </span>
+            <span className="text-xs text-muted-foreground">
+              {loading ? "Loading…" : hint}
+            </span>
+          </button>
+        ))}
       </div>
-
+      <div className="grid gap-4 xl:grid-cols-5">
+        <Card className="gap-4 p-5 xl:col-span-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-semibold">Order activity</h3>
+            <span className="text-xs text-muted-foreground">
+              Last 7 days · IST
+            </span>
+          </div>
+          {loading ? (
+            <Skeleton className="h-36" />
+          ) : (
+            <div className="flex h-36 items-end justify-around gap-2">
+              {week.map((d, i) => (
+                <div
+                  key={d.label}
+                  className="flex h-full flex-1 flex-col items-center justify-end gap-1.5 text-xs"
+                >
+                  <span className="font-semibold tabular-nums">{d.count}</span>
+                  <div
+                    className={
+                      "w-full max-w-11 rounded-t-md " +
+                      (d.count === 0
+                        ? "bg-muted"
+                        : i === 6
+                          ? "bg-blue-700"
+                          : "bg-blue-400")
+                    }
+                    style={{ height: Math.max(2, (94 * d.count) / maximum) }}
+                  />
+                  <span className="text-muted-foreground">{d.label}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+        <Card className="gap-2 p-5 xl:col-span-2">
+          <h3 className="mb-1 font-semibold">Needs attention</h3>
+          {[
+            {
+              label: "Pending orders",
+              value: pending,
+              target: "orders/pending",
+              color: "bg-amber-100 text-amber-900",
+            },
+            {
+              label: "Low stock (under 10)",
+              value: lowStock.length,
+              target: "products/low",
+              color: "bg-orange-100 text-orange-900",
+            },
+            {
+              label: "Out of stock",
+              value: soldOut,
+              target: "products/out",
+              color: "bg-rose-100 text-rose-900",
+            },
+          ].map((item) => (
+            <button
+              key={item.target}
+              className="flex items-center gap-3 rounded-xl bg-muted/50 px-3 py-2 text-sm hover:bg-muted"
+              onClick={() => onNavigate?.(item.target)}
+            >
+              <span
+                className={"min-w-8 rounded-lg p-1 font-semibold " + item.color}
+              >
+                {loading ? "…" : item.value}
+              </span>
+              {item.label}
+              <ArrowRight size={16} className="ml-auto" />
+            </button>
+          ))}
+        </Card>
+      </div>
       {/* Secondary row */}
       <div className="grid gap-4 lg:grid-cols-3">
         {/* Low stock alert */}
@@ -290,7 +349,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
             </CardDescription>
           </CardHeader>
           <CardContent className="p-0">
-            <ScrollArea className="max-h-80">
+            <ScrollArea className="h-72">
               {loading ? (
                 <div className="flex flex-col gap-3 p-4">
                   {Array.from({ length: 4 }).map((_, i) => (
@@ -319,7 +378,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
                       className="flex items-center gap-3 px-4 py-3"
                     >
                       <div className="size-10 shrink-0 overflow-hidden rounded-lg border bg-muted">
-                        {(p.imageUrl || p.images?.[0]) ? (
+                        {p.imageUrl || p.images?.[0] ? (
                           <img
                             src={p.imageUrl || p.images[0]}
                             alt={p.name}
@@ -367,7 +426,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => onNavigate?.("products")}
+                  onClick={() => onNavigate?.("products/low")}
                   className="w-full gap-1.5 text-[var(--brand-blue)]"
                 >
                   Manage products
@@ -393,7 +452,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
             </CardDescription>
           </CardHeader>
           <CardContent className="p-0">
-            <ScrollArea className="max-h-80">
+            <ScrollArea className="h-72">
               {loading ? (
                 <div className="flex flex-col gap-3 p-4">
                   {Array.from({ length: 4 }).map((_, i) => (
@@ -480,7 +539,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
             </CardDescription>
           </CardHeader>
           <CardContent className="p-0">
-            <ScrollArea className="max-h-80">
+            <ScrollArea className="h-72">
               {loading ? (
                 <div className="flex flex-col gap-3 p-4">
                   {Array.from({ length: 3 }).map((_, i) => (
@@ -497,7 +556,8 @@ export function Dashboard({ onNavigate }: DashboardProps) {
                   </div>
                   <p className="text-sm font-medium">No featured products</p>
                   <p className="text-xs text-muted-foreground">
-                    Mark products as featured to highlight them on your homepage.
+                    Mark products as featured to highlight them on your
+                    homepage.
                   </p>
                 </div>
               ) : (
@@ -508,7 +568,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
                       className="flex items-center gap-3 px-4 py-3"
                     >
                       <div className="size-10 shrink-0 overflow-hidden rounded-lg border bg-muted">
-                        {(p.imageUrl || p.images?.[0]) ? (
+                        {p.imageUrl || p.images?.[0] ? (
                           <img
                             src={p.imageUrl || p.images[0]}
                             alt={p.name}
@@ -540,7 +600,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => onNavigate?.("products")}
+                  onClick={() => onNavigate?.("products/featured")}
                   className="w-full gap-1.5 text-[var(--brand-blue)]"
                 >
                   Manage products
@@ -567,12 +627,8 @@ export function Dashboard({ onNavigate }: DashboardProps) {
                       revenue /
                         Math.max(
                           1,
-                          orders.filter(
-                            (o) =>
-                              o.status?.toLowerCase() !== "cancelled" &&
-                              o.status?.toLowerCase() !== "pending"
-                          ).length
-                        )
+                          orders.filter((o) => o.status === "delivered").length,
+                        ),
                     )}`
                   : "No paid orders yet — your dashboard will populate once customers start buying."}
               </span>
