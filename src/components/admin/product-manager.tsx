@@ -1,4 +1,5 @@
 "use client";
+import { ImagePreview } from "@/components/image-preview";
 import { useAdminDialog } from "@/lib/navigation";
 
 import { useEffect, useState, useCallback } from "react";
@@ -359,12 +360,14 @@ export function ProductManager({ token, initialFilter }: ProductManagerProps) {
                     <TableRow key={p.id} className="group">
                       <TableCell>
                         <div className="size-12 overflow-hidden rounded-lg border bg-muted">
-                          <ProductImage
-                            src={img}
-                            alt={p.name}
-                            className="size-full"
-                            iconClassName="size-5 opacity-40"
-                          />
+                          <ImagePreview src={img} alt={p.name} gallery={p.images}>
+                            <ProductImage
+                              src={img}
+                              alt={p.name}
+                              className="size-full"
+                              iconClassName="size-5 opacity-40"
+                            />
+                          </ImagePreview>
                         </div>
                       </TableCell>
                       <TableCell>

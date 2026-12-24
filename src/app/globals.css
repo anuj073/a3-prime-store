@@ -172,3 +172,44 @@
 @media (prefers-reduced-motion: no-preference) {
   .a3-progress { animation: a3-slide 1.1s ease-in-out infinite; }
 }
+
+/* Prevent phone browsers from zooming in when a compact form field is focused. */
+@media (pointer: coarse), (max-width: 767px) {
+  input:not([type="file"]), textarea {
+    font-size: 16px;
+  }
+}
+html[data-editing] [data-slot="dialog-content"][data-keyboard-panel] {
+  top: calc(var(--visible-top) + var(--visible-height) / 2);
+  max-height: calc(var(--visible-height) - 16px);
+}
+html[data-editing] [data-slot="sheet-content"][data-keyboard-panel] {
+  top: var(--visible-top);
+  height: var(--visible-height);
+  bottom: auto;
+}
+html[data-editing] textarea:focus {
+  max-height: max(5rem, calc(var(--visible-height) * 0.45));
+  overflow-y: auto;
+}
+/* Let short screens scroll the editor or cart as a whole when the keyboard
+   leaves too little space between the header and the action buttons. */
+html[data-editing="compact"] [data-keyboard-panel] {
+  display: block;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+html[data-editing="compact"] [data-keyboard-panel] > .overflow-y-auto {
+  overflow: visible;
+}
+html[data-editing="compact"] [data-slot="dialog-content"][data-keyboard-panel] > [data-slot="dialog-header"] {
+  margin-bottom: .75rem;
+}
+html[data-editing] body::after {
+  content: "";
+  display: block;
+  height: var(--keyboard-space, 0px);
+}
+html[data-editing] [data-save-bar] {
+  position: static;
+}

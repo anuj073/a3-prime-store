@@ -459,7 +459,7 @@ export function SettingsForm({ token }: SettingsFormProps) {
       </div>
 
       {/* Bottom save bar */}
-      <div className="sticky bottom-4 z-30 flex items-center justify-end gap-3 rounded-xl border bg-background/95 p-3 shadow-lg backdrop-blur">
+      <div data-save-bar className="sticky bottom-4 z-30 flex items-center justify-end gap-3 rounded-xl border bg-background/95 p-3 shadow-lg backdrop-blur">
         <span className="hidden text-sm text-muted-foreground sm:inline">
           Don&apos;t forget to save your changes.
         </span>

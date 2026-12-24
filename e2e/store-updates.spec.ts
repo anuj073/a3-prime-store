@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page, type Locator } from "@playwright/test";
 
 const product = {
   id: "sample", name: "Sample refill", stock: 20, price: 50, minimumQuantity: 3, position: 1,
@@ -21,7 +21,13 @@ test.beforeEach(async ({ page }) => {
 test("Back restores the cart with bounded manual quantities and opens the previous product", async ({ page }) => {
   await page.goto("/");
   await page.getByText(product.name, { exact: true }).click();
-  await expect(page.getByRole("link", { name: /View original image/ })).toHaveAttribute("href", "/brand/logo.png");
+  await expect(page.getByRole("link", { name: /View original image/ })).toHaveCount(0);
+  const detailUrl=page.url();
+  await page.getByRole("button",{name:"Enlarge Sample refill"}).click();
+  await expect(page.getByRole("button",{name:"Close image"})).toBeVisible();
+  expect(page.url()).toBe(detailUrl);
+  await page.goBack();
+  await expect(page.getByRole("button",{name:"Close image"})).toHaveCount(0);
   await page.getByRole("button", { name: "Buy Now" }).click();
   const input = page.getByLabel("Quantity for Sample refill");
   await expect(input).toHaveValue("3");
@@ -71,7 +77,7 @@ for (const width of [360, 768, 1588]) {
     await expect(hero.locator("iframe, video, a")).toHaveCount(0);
     const box = await photo.boundingBox();
     expect(box!.width).toBeGreaterThanOrEqual(Math.min(width, 1280) - 48);
-    for (const item of await hero.locator("button, a, h1, p").all()) {
+    for (const item of await hero.locator("button:not([aria-haspopup=dialog]), a, h1, p").all()) {
       expect((await item.boundingBox())!.y).toBeGreaterThanOrEqual(box!.y + box!.height - 1);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
@@ -143,4 +149,102 @@ test("admin replaces and removes the homepage banner and edits its text", async 
   await page.goto("/");
   await expect(hero).toBeVisible();
   await expect(hero.locator("img, iframe, video, p")).toHaveCount(0);
+});
+
+test("photos open on the same page and support zoom, gallery navigation and close", async ({page})=>{
+  await page.setViewportSize({width:360,height:780});
+  await page.route("**/api/products*", route=>route.fulfill({json:[{...product,images:["/brand/logo.png","/brand/logo.png?2"]}]}));
+  await page.goto("/");
+  const original=page.url();
+  await page.getByRole("button",{name:"Enlarge Sample refill"}).click();
+  const viewer=page.getByRole("dialog");
+  await expect(viewer).toBeVisible();
+  await page.getByRole("button",{name:"Next image"}).click();
+  await expect(viewer.getByRole("img")).toHaveAttribute("src","/brand/logo.png?2");
+  const photo=viewer.getByRole("img");
+  await photo.dispatchEvent("touchstart",{touches:[{identifier:0,clientX:60,clientY:230}]});
+  await photo.dispatchEvent("touchend",{changedTouches:[{identifier:0,clientX:255,clientY:233}]});
+  await expect(photo).toHaveAttribute("src","/brand/logo.png");
+  await page.getByRole("button",{name:"Zoom in"}).click();
+  await expect(viewer.getByRole("img")).toHaveCSS("object-fit","contain");
+  await expect.poll(async()=> (await viewer.getByRole("img").boundingBox())?.width).toBeGreaterThan(360);
+  await page.getByRole("button",{name:"Zoom out"}).click();
+  await page.getByRole("button",{name:"Close image"}).click();
+  await expect(viewer).toHaveCount(0);
+  expect(page.context().pages()).toHaveLength(1);
+  expect(page.url()).toBe(original);
+  await page.getByText(product.name,{exact:true}).click();
+  await expect(page.getByRole("button",{name:"Buy Now"})).toBeVisible();
+});
+
+async function keyboard(page:Page,height:number,top=0){
+  // Simulate phones that pan and shrink only the visual viewport.
+  await page.evaluate(({height,top})=>{
+    const viewport=window.visualViewport!;
+    Object.defineProperties(viewport,{
+      height:{configurable:true,value:height},
+      offsetTop:{configurable:true,value:top},
+    });
+    viewport.dispatchEvent(new Event("resize"));
+    viewport.dispatchEvent(new Event("scroll"));
+  },{height,top});
+}
+async function visibleField(field:Locator,top:number,height:number){
+  await expect(field).toBeFocused();
+  await expect.poll(async()=>field.evaluate((el,{top,height})=>{
+    const box=el.getBoundingClientRect();
+    return box.top>=top && box.bottom<=top+height &&
+      document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)===el;
+  },{top,height})).toBe(true);
+}
+
+test("admin can keep editing while the phone keyboard moves",async({page})=>{
+  await page.setViewportSize({width:360,height:800});
+  await page.goto("/admin#admin/products/edit/sample");
+  const pos=page.getByLabel("Display position");
+  await pos.fill("9");
+  await keyboard(page,340,58);
+  await visibleField(pos,58,340);
+  const min=page.getByLabel("Minimum quantity");
+  await min.fill("5");
+  await keyboard(page,265,100);
+  await visibleField(min,100,265);
+  await expect(pos).toHaveValue("9");
+  await keyboard(page,800);
+  await expect(min).toHaveValue("5");
+});
+
+test("cart quantities and checkout fields stay above the phone keyboard",async({page})=>{
+  await page.setViewportSize({width:375,height:812});
+  await page.goto("/");
+  await page.getByText(product.name,{exact:true}).click();
+  await page.getByRole("button",{name:"Buy Now"}).click();
+  const qty=page.getByLabel("Quantity for Sample refill");
+  await qty.fill("7");
+  await keyboard(page,350,50);
+  await visibleField(qty,50,350);
+  await qty.press("Enter");
+  await keyboard(page,812);
+  await page.getByRole("button",{name:"Proceed to Checkout"}).click();
+  const address=page.locator("#ck-addr");
+  await address.fill("Market road");
+  await keyboard(page,320,70);
+  await visibleField(address,70,320);
+  await address.pressSequentially(" near school");
+  await expect(address).toHaveValue("Market road near school");
+  await page.locator("#ck-note").fill("Call once");
+  await visibleField(page.locator("#ck-note"),70,320);
+});
+
+test("phone account form keeps its last field in view and restores the screen after blur",async({page})=>{
+  await page.setViewportSize({width:375,height:812});
+  await page.goto("/account");
+  const field=page.locator("#account-password");
+  await field.fill("local-sample-only");
+  await keyboard(page,302);
+  await visibleField(field,0,302);
+  await field.blur();
+  await keyboard(page,812);
+  await expect(page.locator("html")).not.toHaveAttribute("data-editing",/.+/);
+  await expect(field).toHaveValue("local-sample-only");
 });

@@ -1,4 +1,5 @@
 "use client";
+import { ImagePreview } from "@/components/image-preview";
 
 import { ArrowRight, ShoppingBag, Sparkles, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -22,12 +23,14 @@ export function Hero({ settings }: { settings: StoreSettings }) {
     <section aria-labelledby="store-headline" className="border-b bg-muted/25">
       <div className="mx-auto max-w-7xl pb-6 sm:px-6 sm:pt-5 sm:pb-8">
         {photo && (
-          <img
-            src={photo}
-            alt={settings.storeName + " store banner"}
-            fetchPriority="high"
-            className="block h-auto max-h-[68svh] w-full object-contain sm:rounded-lg"
-          />
+          <ImagePreview banner src={photo} alt={settings.storeName + " store banner"}>
+            <img
+              src={photo}
+              alt={settings.storeName + " store banner"}
+              fetchPriority="high"
+              className="block h-auto max-h-[68svh] w-full object-contain sm:rounded-lg"
+            />
+          </ImagePreview>
         )}
         <div className="px-4 sm:px-0">
           {settings.freeShipMsg && (

@@ -1,4 +1,5 @@
 "use client";
+import { ImagePreview } from "@/components/image-preview";
 
 import { PackagePlus, Star, Phone } from "lucide-react";
 import { motion } from "framer-motion";
@@ -99,17 +100,19 @@ export function ProductCard({ product, onClick, contactPhone }: ProductCardProps
       >
         {/* Image area */}
         <div className="relative aspect-square w-full overflow-hidden bg-muted">
-          <ProductImage
-            src={image}
-            alt={product.name}
-            className="size-full"
-            iconClassName="size-10 opacity-40"
-          />
+          <ImagePreview src={image} alt={product.name} gallery={product.images} hint>
+            <ProductImage
+              src={image}
+              alt={product.name}
+              className="size-full"
+              iconClassName="size-10 opacity-40"
+            />
+          </ImagePreview>
 
           {/* Top-left: discount (only when price is shown) */}
           {discount && (
             <Badge
-              className="absolute left-2 top-2 gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-bold text-white shadow"
+              className="pointer-events-none absolute left-2 top-2 gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-bold text-white shadow"
               style={{ backgroundColor: "var(--brand-orange)" }}
             >
               -{discount}%
@@ -119,7 +122,7 @@ export function ProductCard({ product, onClick, contactPhone }: ProductCardProps
           {/* Top-left: "Price on Request" pill when price hidden */}
           {hidePrice && (
             <Badge
-              className="absolute left-2 top-2 gap-0.5 rounded-md bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white shadow hover:bg-amber-500"
+              className="pointer-events-none absolute left-2 top-2 gap-0.5 rounded-md bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white shadow hover:bg-amber-500"
             >
               On Request
             </Badge>
@@ -128,7 +131,7 @@ export function ProductCard({ product, onClick, contactPhone }: ProductCardProps
           {/* Top-right: featured */}
           {product.featured && (
             <Badge
-              className="absolute right-2 top-2 gap-0.5 rounded-md bg-primary px-1.5 py-0.5 text-[10px] font-bold text-primary-foreground shadow"
+              className="pointer-events-none absolute right-2 top-2 gap-0.5 rounded-md bg-primary px-1.5 py-0.5 text-[10px] font-bold text-primary-foreground shadow"
             >
               <Star className="size-2.5 fill-current" />
               FEATURED
@@ -137,7 +140,7 @@ export function ProductCard({ product, onClick, contactPhone }: ProductCardProps
 
           {/* Out of stock overlay */}
           {outOfStock && (
-            <div className="absolute inset-0 flex items-center justify-center bg-background/70 backdrop-blur-[2px]">
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-background/70 backdrop-blur-[2px]">
               <Badge
                 variant="destructive"
                 className="px-3 py-1 text-xs font-bold uppercase tracking-wide"
@@ -156,7 +159,7 @@ export function ProductCard({ product, onClick, contactPhone }: ProductCardProps
             </p>
           )}
           <h3 className="line-clamp-2 min-h-[2.5rem] text-sm font-semibold leading-snug text-foreground">
-            {product.name}
+            <button type="button" className="text-left hover:underline">{product.name}</button>
           </h3>
 
           <StarRating rating={product.rating} />

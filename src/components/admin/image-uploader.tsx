@@ -1,4 +1,5 @@
 "use client";
+import { ImagePreview } from "@/components/image-preview";
 
 import { useRef, useState, type DragEvent, type ChangeEvent } from "react";
 import { Upload, X, Loader2, ImagePlus } from "lucide-react";
@@ -99,11 +100,13 @@ export function ImageUploader({
     return (
       <div className="space-y-3">
         {value[0] && (
-          <ProductImage
-            src={value[0]}
-            alt="Homepage banner preview"
-            className="block h-auto max-h-64 w-full rounded-lg border bg-muted/40"
-          />
+          <ImagePreview banner src={value[0]} alt="Homepage banner preview">
+            <ProductImage
+              src={value[0]}
+              alt="Homepage banner preview"
+              className="block h-auto max-h-64 w-full rounded-lg border bg-muted/40"
+            />
+          </ImagePreview>
         )}
         <input
           ref={inputRef}
@@ -149,15 +152,17 @@ export function ImageUploader({
               key={`${url}-${idx}`}
               className="group relative aspect-square overflow-hidden rounded-lg border bg-muted"
             >
-              <ProductImage
-                src={url}
-                alt={`Image ${idx + 1}`}
-                className="size-full"
-                iconClassName="size-5 opacity-40"
-              />
+              <ImagePreview src={url} alt={`Image ${idx + 1}`} gallery={value}>
+                <ProductImage
+                  src={url}
+                  alt={`Image ${idx + 1}`}
+                  className="size-full"
+                  iconClassName="size-5 opacity-40"
+                />
+              </ImagePreview>
               {idx === 0 && (
                 <span
-                  className="absolute left-1 top-1 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white shadow"
+                  className="pointer-events-none absolute left-1 top-1 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white shadow"
                   style={{ backgroundColor: "var(--brand-orange)" }}
                 >
                   Cover

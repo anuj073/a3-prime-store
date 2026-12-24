@@ -1,4 +1,5 @@
 "use client";
+import { ImagePreview } from "@/components/image-preview";
 import { useAdminDialog } from "@/lib/navigation";
 
 import { useEffect, useState, useCallback } from "react";
@@ -265,11 +266,13 @@ export function CategoryManager({ token }: CategoryManagerProps) {
                   style={{ backgroundColor: "var(--brand-blue)" }}
                 >
                   {c.imageUrl ? (
-                    <img
-                      src={c.imageUrl}
-                      alt={c.name}
-                      className="size-full rounded-xl object-contain"
-                    />
+                    <ImagePreview src={c.imageUrl} alt={c.name}>
+                      <img
+                        src={c.imageUrl}
+                        alt={c.name}
+                        className="size-full rounded-xl object-contain"
+                      />
+                    </ImagePreview>
                   ) : (
                     <Tags className="size-6" />
                   )}

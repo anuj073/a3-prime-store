@@ -1,4 +1,5 @@
 "use client";
+import { ImagePreview } from "@/components/image-preview";
 
 import { useEffect, useState, useCallback } from "react";
 import {
@@ -379,12 +380,14 @@ export function Dashboard({ token, onNavigate }: DashboardProps) {
                     >
                       <div className="size-10 shrink-0 overflow-hidden rounded-lg border bg-muted">
                         {p.imageUrl || p.images?.[0] ? (
-                          <img
-                            src={p.imageUrl || p.images[0]}
-                            alt={p.name}
-                            className="size-full object-contain"
-                            loading="lazy"
-                          />
+                          <ImagePreview src={p.imageUrl || p.images[0]} alt={p.name} gallery={p.images}>
+                            <img
+                              src={p.imageUrl || p.images[0]}
+                              alt={p.name}
+                              className="size-full object-contain"
+                              loading="lazy"
+                            />
+                          </ImagePreview>
                         ) : (
                           <div className="flex size-full items-center justify-center text-muted-foreground">
                             <Package className="size-4" />
@@ -569,12 +572,14 @@ export function Dashboard({ token, onNavigate }: DashboardProps) {
                     >
                       <div className="size-10 shrink-0 overflow-hidden rounded-lg border bg-muted">
                         {p.imageUrl || p.images?.[0] ? (
-                          <img
-                            src={p.imageUrl || p.images[0]}
-                            alt={p.name}
-                            className="size-full object-contain"
-                            loading="lazy"
-                          />
+                          <ImagePreview src={p.imageUrl || p.images[0]} alt={p.name} gallery={p.images}>
+                            <img
+                              src={p.imageUrl || p.images[0]}
+                              alt={p.name}
+                              className="size-full object-contain"
+                              loading="lazy"
+                            />
+                          </ImagePreview>
                         ) : (
                           <div className="flex size-full items-center justify-center text-muted-foreground">
                             <Package className="size-4" />

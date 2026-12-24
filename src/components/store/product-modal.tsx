@@ -1,4 +1,5 @@
 "use client";
+import { ImagePreview } from "@/components/image-preview";
 
 import { useMemo, useState } from "react";
 import {
@@ -146,15 +147,17 @@ export function ProductModal({
           {/* Image column */}
           <div className="flex flex-col gap-3 border-b p-4 md:border-b-0 md:border-r">
             <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-muted">
-              <ProductImage
-                src={activeImage}
-                alt={product.name}
-                className="size-full"
-                iconClassName="size-16 opacity-40"
-              />
+              <ImagePreview src={activeImage} alt={product.name} gallery={images} hint>
+                <ProductImage
+                  src={activeImage}
+                  alt={product.name}
+                  className="size-full"
+                  iconClassName="size-16 opacity-40"
+                />
+              </ImagePreview>
               {discount && (
                 <Badge
-                  className="absolute left-3 top-3 gap-0.5 px-2 py-1 text-xs font-bold text-white"
+                  className="pointer-events-none absolute left-3 top-3 gap-0.5 px-2 py-1 text-xs font-bold text-white"
                   style={{ backgroundColor: "var(--brand-orange)" }}
                 >
                   -{discount}% OFF
@@ -162,25 +165,19 @@ export function ProductModal({
               )}
               {hidePrice && (
                 <Badge
-                  className="absolute left-3 top-3 gap-0.5 bg-amber-500 px-2 py-1 text-xs font-bold uppercase tracking-wide text-white hover:bg-amber-500"
+                  className="pointer-events-none absolute left-3 top-3 gap-0.5 bg-amber-500 px-2 py-1 text-xs font-bold uppercase tracking-wide text-white hover:bg-amber-500"
                 >
                   Price on Request
                 </Badge>
               )}
               {product.featured && (
-                <Badge className="absolute right-3 top-3 gap-0.5 bg-primary px-2 py-1 text-xs font-bold text-primary-foreground">
+                <Badge className="pointer-events-none absolute right-3 top-3 gap-0.5 bg-primary px-2 py-1 text-xs font-bold text-primary-foreground">
                   <Star className="size-3 fill-current" />
                   Featured
                 </Badge>
               )}
             </div>
 
-            {activeImage && /^https?:|^\/(?!\/)/i.test(activeImage) && (
-              <a href={activeImage} target="_blank" rel="noopener noreferrer"
-                className="text-center text-sm font-medium text-primary underline underline-offset-4">
-                View original image ↗
-              </a>
-            )}
             {images.length > 1 && (
               <div className="scrollbar-thin flex gap-2 overflow-x-auto pb-1">
                 {images.map((img, i) => (

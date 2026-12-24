@@ -1,3 +1,4 @@
+import { KeyboardViewport } from "@/components/keyboard-viewport";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
@@ -52,6 +53,7 @@ export default function RootLayout({
           enableSystem
           disableTransitionOnChange
         >
+          <KeyboardViewport />
           {children}
           <Toaster />
           <SonnerToaster position="top-center" richColors />

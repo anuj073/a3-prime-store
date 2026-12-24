@@ -1,4 +1,5 @@
 "use client";
+import { ImagePreview } from "@/components/image-preview";
 import { useRoute } from "@/lib/navigation";
 import { QuantityInput } from "./quantity-input";
 import { useState } from "react";
@@ -205,11 +206,13 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
                   >
                     <div className="size-16 shrink-0 overflow-hidden rounded-lg bg-muted">
                       {item.imageUrl ? (
-                        <img
-                          src={item.imageUrl}
-                          alt={item.name}
-                          className="size-full object-contain"
-                        />
+                        <ImagePreview src={item.imageUrl} alt={item.name}>
+                          <img
+                            src={item.imageUrl}
+                            alt={item.name}
+                            className="size-full object-contain"
+                          />
+                        </ImagePreview>
                       ) : (
                         <div className="flex size-full items-center justify-center text-muted-foreground">
                           <ShoppingBag className="size-6" />

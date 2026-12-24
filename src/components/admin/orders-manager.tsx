@@ -1,4 +1,5 @@
 "use client";
+import { ImagePreview } from "@/components/image-preview";
 import { useAdminDialog } from "@/lib/navigation";
 import { nextStatuses } from "@/lib/pricing";
 
@@ -557,12 +558,14 @@ export function OrdersManager({ token, initialStatus }: OrdersManagerProps) {
                         >
                           <div className="size-12 shrink-0 overflow-hidden rounded-md border bg-muted">
                             {it.imageUrl ? (
-                              <img
-                                src={it.imageUrl}
-                                alt={it.name}
-                                className="size-full object-contain"
-                                loading="lazy"
-                              />
+                              <ImagePreview src={it.imageUrl} alt={it.name}>
+                                <img
+                                  src={it.imageUrl}
+                                  alt={it.name}
+                                  className="size-full object-contain"
+                                  loading="lazy"
+                                />
+                              </ImagePreview>
                             ) : (
                               <div className="flex size-full items-center justify-center text-muted-foreground">
                                 <Package className="size-5" />
