@@ -2,7 +2,7 @@
 *.zip
 db/
 tool-results/
-upload/
+/upload/
 .zscripts/
 bun.lock
 worklog.md
